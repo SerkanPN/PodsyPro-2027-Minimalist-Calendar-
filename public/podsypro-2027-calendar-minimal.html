@@ -1,0 +1,2344 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PodsyPro 2027 Calendar Minimal</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;600;700&family=Dela+Gothic+One&family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg-app: #09090b;
+      --bg-panel: #111114;
+      --bg-elev: #18181c;
+      --bg-stage: #070709;
+      --border: #27272e;
+      --text: #f4f4f5;
+      --muted: #9ca3af;
+      --accent: #2563eb;
+      --accent-soft: rgba(37, 99, 235, 0.16);
+      --danger: #f43f5e;
+      --warn: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+      background: var(--bg-app);
+      color: var(--text);
+      font-size: 12px;
+    }
+    button, input, select, textarea { font-family: inherit; color: inherit; }
+    .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
+    .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
+    header.topbar {
+      height: 50px; flex-shrink: 0; padding: 0 16px;
+      background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    }
+    .brand { font-size: 14px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
+    nav.topnav { display: flex; align-items: center; gap: 20px; }
+    .nav-btn {
+      background: none; border: none; border-bottom: 2px solid transparent;
+      padding: 14px 2px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer;
+    }
+    .nav-btn.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+    .spec-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
+    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg-elev); color: var(--text); font-size: 12px; font-weight: 500; cursor: pointer;
+      white-space: nowrap;
+    }
+    .btn:hover { border-color: var(--accent); }
+    .btn:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .btn-primary:hover { filter: brightness(1.08); }
+    .btn-xs { padding: 4px 7px; font-size: 11px; border-radius: 6px; }
+    .workspace { display: flex; flex: 1; min-height: 0; overflow: hidden; }
+    aside.sidebar {
+      width: 292px; flex-shrink: 0; background: var(--bg-panel);
+      display: flex; flex-direction: column; min-height: 0;
+    }
+    aside.left-sidebar { border-right: 1px solid var(--border); }
+    aside.right-sidebar { width: 300px; border-left: 1px solid var(--border); }
+    .tab-bar {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px;
+      padding: 6px; border-bottom: 1px solid var(--border); background: var(--bg-app);
+    }
+    .tab-btn {
+      padding: 6px 4px; border: none; border-radius: 6px; background: transparent;
+      color: var(--muted); font-size: 11px; font-weight: 500; cursor: pointer;
+    }
+    .tab-btn.active { background: var(--bg-panel); color: var(--text); font-weight: 600; }
+    .panel-scroll { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 14px; }
+    .section-title { font-size: 12px; font-weight: 600; margin: 0 0 8px 0; display: flex; align-items: center; justify-content: space-between; }
+    .field-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+    .field-label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 3px; }
+    .input, select.input, textarea.input {
+      width: 100%; padding: 6px 8px; border-radius: 7px; border: 1px solid var(--border);
+      background: var(--bg-elev); color: var(--text); font-size: 12px; outline: none;
+    }
+    .input:focus { border-color: var(--accent); }
+    .stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
+    .toolbar {
+      height: 44px; flex-shrink: 0; padding: 0 8px;
+      background: var(--bg-panel); border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-x: auto;
+    }
+    .toolbar .btn-xs { padding: 3px 6px; }
+    .tool-group { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
+    .pill-switch { display: flex; background: var(--bg-app); padding: 2px; border-radius: 7px; border: 1px solid var(--border); }
+    .pill-switch button {
+      border: none; background: transparent; padding: 4px 7px; border-radius: 5px; font-size: 11px; color: var(--muted); cursor: pointer;
+    }
+    .pill-switch button.active { background: var(--bg-panel); color: var(--text); font-weight: 600; }
+    .canvas-viewport {
+      flex: 1; min-height: 0; overflow: auto; background: var(--bg-stage);
+      display: flex; align-items: center; justify-content: center; padding: 20px 24px 56px 24px; position: relative;
+      user-select: none;
+    }
+    .canvas-sheet {
+      position: relative; box-shadow: 0 18px 50px rgba(0,0,0,0.35);
+      overflow: hidden; flex-shrink: 0;
+    }
+    .canvas-layer { position: absolute; cursor: move; }
+    .canvas-layer.locked { cursor: not-allowed; }
+    .layer-outline { position: absolute; inset: 0; pointer-events: none; border: 1px solid transparent; }
+    .canvas-layer:hover .layer-outline { border-color: rgba(37, 99, 235, 0.5); }
+    .canvas-layer.selected .layer-outline { border: 2px solid #2563eb; }
+    .canvas-layer.group-member .layer-outline { border: 1px dashed rgba(59, 130, 246, 0.85); }
+    .canvas-layer.locked.selected .layer-outline { border: 2px dashed #d97706; }
+    .handle {
+      position: absolute; width: 10px; height: 10px; background: #fff;
+      border: 2px solid #2563eb; border-radius: 2px; pointer-events: auto;
+    }
+    .rotate-handle {
+      position: absolute; top: -28px; left: 50%; transform: translateX(-50%);
+      width: 20px; height: 20px; border-radius: 999px; background: #fff;
+      border: 1.5px solid #2563eb; color: #2563eb; display: flex; align-items: center;
+      justify-content: center; font-size: 11px; font-weight: 700; cursor: grab; pointer-events: auto;
+    }
+    .group-box {
+      position: absolute; border: 2px solid #2563eb; background: rgba(37,99,235,0.04);
+      pointer-events: auto; cursor: move; z-index: 40;
+    }
+    .group-box .rotate-handle { background: #2563eb; color: #fff; border-color: #fff; }
+    .marquee-box {
+      position: absolute; border: 1px solid #3b82f6; background: rgba(59,130,246,0.14);
+      pointer-events: none; z-index: 50;
+    }
+    .snap-guide { position: absolute; pointer-events: none; z-index: 50; }
+    .brand-footer {
+      position: absolute; left: 0; right: 0; bottom: 1.4%; text-align: center;
+      pointer-events: none; user-select: none; z-index: 30;
+      font-family: 'Plus Jakarta Sans', system-ui, sans-serif; font-weight: 600;
+      letter-spacing: 0.14em; opacity: 0.72;
+    }
+    .layer-card {
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px;
+      background: var(--bg-elev); display: flex; flex-direction: column; gap: 6px;
+    }
+    .layer-card.selected { border-color: var(--accent); background: var(--accent-soft); }
+    .layer-card-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .layer-card-name { flex: 1; min-width: 0; font-weight: 500; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .layer-card-name.hidden-layer { text-decoration: line-through; color: var(--muted); }
+    .layer-card-actions { display: flex; align-items: center; justify-content: space-between; border-top: 1px solid var(--border); padding-top: 5px; }
+    .palette-card {
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px; background: var(--bg-elev);
+    }
+    .palette-card.active { border-color: var(--accent); background: var(--accent-soft); }
+    .swatch-strip { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3px; height: 18px; border-radius: 5px; overflow: hidden; margin: 7px 0; }
+    .overview-grid {
+      flex: 1; overflow-y: auto; padding: 24px; background: var(--bg-stage);
+    }
+    .overview-cards {
+      max-width: 1280px; margin: 0 auto; display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 20px;
+    }
+    .mini-card-sheet {
+      position: relative; width: 100%; overflow: hidden; box-shadow: 0 8px 24px rgba(0,0,0,0.25); cursor: pointer;
+    }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.55); backdrop-filter: blur(3px);
+      display: none; align-items: center; justify-content: center; z-index: 100; padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%; max-width: 480px; background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 14px; overflow: hidden; box-shadow: 0 24px 60px rgba(0,0,0,0.45);
+    }
+    .font-popover {
+      position: fixed; z-index: 90; background: var(--bg-panel); border: 1px solid var(--border);
+      border-radius: 10px; box-shadow: 0 18px 48px rgba(0,0,0,0.45);
+      display: none; flex-direction: column; overflow: hidden;
+    }
+    .font-popover.open { display: flex; }
+    .font-list { overflow-y: auto; flex: 1; }
+    .font-item {
+      width: 100%; text-align: left; padding: 8px 10px; border: none; border-bottom: 1px solid var(--border);
+      background: transparent; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
+    }
+    .font-item:hover, .font-item.active { background: var(--accent-soft); }
+    .floating-bar {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 10px; display: none; align-items: center; gap: 6px; z-index: 45;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
+    }
+    .floating-bar.visible { display: flex; }
+    .divider-v { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+    .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
+    .chip {
+      padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-elev);
+      color: var(--muted); font-size: 11px; cursor: pointer;
+    }
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    @media (max-width: 1023px) {
+      .workspace { flex-direction: column; }
+      aside.left-sidebar, aside.right-sidebar { width: 100%; max-height: 36vh; border: none; border-top: 1px solid var(--border); }
+      .stage-col { order: -1; min-height: 38vh; }
+      .spec-meta { display: none; }
+    }
+    @media print {
+      .no-print { display: none !important; }
+      body, .app-shell, .workspace, .stage-col, .overview-grid { height: auto !important; overflow: visible !important; background: #fff !important; }
+    }
+  </style>
+</head>
+<body>
+<div class="app-shell">
+  <header class="topbar no-print">
+    <div class="brand">PodsyPro 2027 Calendar Minimal</div>
+    <nav class="topnav">
+      <button type="button" id="nav-editor" class="nav-btn active">Studio Editor</button>
+      <button type="button" id="nav-overview" class="nav-btn">12 Months</button>
+      <span id="spec-summary" class="spec-meta mono">2027 · January · 40" × 52.7" · 300 DPI</span>
+    </nav>
+    <div class="top-actions">
+      <button type="button" id="btn-open-export" class="btn btn-primary">Export</button>
+    </div>
+  </header>
+
+  <div class="workspace" id="editor-workspace">
+    <!-- Left Sidebar -->
+    <aside class="sidebar left-sidebar no-print">
+      <div class="tab-bar">
+        <button type="button" class="tab-btn active" data-left-tab="layers">Layers</button>
+        <button type="button" class="tab-btn" data-left-tab="palettes">Palettes</button>
+        <button type="button" class="tab-btn" data-left-tab="stickers">Stickers</button>
+        <button type="button" class="tab-btn" data-left-tab="canvas">Canvas</button>
+      </div>
+      <div id="left-panel-body" class="panel-scroll"></div>
+    </aside>
+
+    <!-- Center Stage -->
+    <main class="stage-col">
+      <div class="toolbar no-print">
+        <div class="tool-group">
+          <button type="button" id="btn-undo" class="btn btn-xs" title="Undo (Ctrl+Z)">Undo</button>
+          <button type="button" id="btn-redo" class="btn btn-xs" title="Redo (Ctrl+Shift+Z)">Redo</button>
+          <div class="divider-v"></div>
+          <button type="button" id="btn-prev-month" class="btn btn-xs">&lt;</button>
+          <span id="active-month-label" class="mono" style="min-width:86px;text-align:center;font-weight:600;font-size:11px;">January 2027</span>
+          <button type="button" id="btn-next-month" class="btn btn-xs">&gt;</button>
+        </div>
+
+        <div class="tool-group">
+          <div class="pill-switch">
+            <button type="button" id="align-target-canvas" class="active">Canvas</button>
+            <button type="button" id="align-target-selection">Selection</button>
+          </div>
+          <button type="button" class="btn btn-xs" data-align="left" title="Align Left">L</button>
+          <button type="button" class="btn btn-xs" data-align="centerX" title="Center Horizontally">CX</button>
+          <button type="button" class="btn btn-xs" data-align="right" title="Align Right">R</button>
+          <button type="button" class="btn btn-xs" data-align="top" title="Align Top">T</button>
+          <button type="button" class="btn btn-xs" data-align="centerY" title="Center Vertically">CY</button>
+          <button type="button" class="btn btn-xs" data-align="bottom" title="Align Bottom">B</button>
+          <button type="button" class="btn btn-xs" id="btn-dist-h" title="Distribute Horizontally">DH</button>
+          <button type="button" class="btn btn-xs" id="btn-dist-v" title="Distribute Vertically">DV</button>
+        </div>
+
+        <div class="tool-group">
+          <button type="button" id="btn-grid-toggle" class="btn btn-xs" title="Toggle Calendar Grid (G)">Grid</button>
+          <button type="button" id="btn-lock-toggle" class="btn btn-xs" title="Lock / Unlock Selected (L)">Lock</button>
+          <button type="button" id="btn-snap" class="btn btn-xs" title="Toggle Magnetic Snap Guides">Snap</button>
+          <button type="button" id="btn-zoom-out" class="btn btn-xs">-</button>
+          <button type="button" id="btn-zoom-fit" class="btn btn-xs mono">Fit</button>
+          <button type="button" id="btn-zoom-in" class="btn btn-xs">+</button>
+        </div>
+      </div>
+
+      <div class="canvas-viewport" id="canvas-viewport">
+        <div class="canvas-sheet" id="canvas-sheet"></div>
+      </div>
+    </main>
+
+    <!-- Right Inspector -->
+    <aside class="sidebar right-sidebar no-print">
+      <div id="inspector-body" class="panel-scroll"></div>
+    </aside>
+  </div>
+
+  <!-- 12-Month Overview -->
+  <div id="overview-workspace" class="overview-grid" style="display:none;"></div>
+</div>
+
+<!-- Floating Selection Action Bar -->
+<div id="floating-bar" class="floating-bar no-print"></div>
+
+<!-- Searchable Font Picker Popover -->
+<div id="font-popover" class="font-popover">
+  <div style="padding:8px;border-bottom:1px solid var(--border);display:flex;flex-direction:column;gap:6px;">
+    <input type="text" id="font-search-input" class="input" placeholder="Search 78 Google Fonts..." />
+    <div id="font-cat-chips" class="chip-wrap"></div>
+  </div>
+  <div id="font-list" class="font-list"></div>
+</div>
+
+<!-- Export Modal -->
+<div id="export-modal" class="modal-backdrop">
+  <div class="modal-box">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-size:14px;font-weight:700;">Export Print Files</div>
+        <div style="font-size:11px;color:var(--muted);">Shortest side fixed at 40" · Real physical scale</div>
+      </div>
+      <button type="button" id="btn-close-export" class="btn btn-xs">Close</button>
+    </div>
+    <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+      <div class="field-grid" style="grid-template-columns:repeat(3,1fr);">
+        <button type="button" class="btn export-fmt active" data-fmt="png">PNG (300 DPI)</button>
+        <button type="button" class="btn export-fmt" data-fmt="pdf">PDF (Print)</button>
+        <button type="button" class="btn export-fmt" data-fmt="svg">SVG (Vector 40")</button>
+      </div>
+      <div class="field-grid">
+        <div>
+          <span class="field-label">Scope</span>
+          <select id="export-scope" class="input">
+            <option value="current">Single Month</option>
+            <option value="all">All 12 Months</option>
+          </select>
+        </div>
+        <div>
+          <span class="field-label">Resolution (DPI)</span>
+          <select id="export-dpi" class="input">
+            <option value="300">300 DPI — Print Ready (40"+)</option>
+            <option value="150">150 DPI — Medium Proof</option>
+            <option value="72">72 DPI — Quick Preview</option>
+          </select>
+        </div>
+      </div>
+      <div id="export-spec-box" class="mono" style="padding:10px;border-radius:8px;background:var(--bg-elev);border:1px solid var(--border);font-size:11px;line-height:1.6;"></div>
+      <div id="export-status" style="font-size:11px;color:#60a5fa;min-height:16px;"></div>
+    </div>
+    <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:space-between;">
+      <button type="button" id="btn-browser-print" class="btn">Browser Print</button>
+      <button type="button" id="btn-run-export" class="btn btn-primary">Download File</button>
+    </div>
+  </div>
+</div>
+
+<input type="file" id="hidden-bg-upload" accept="image/*" style="display:none;" />
+<input type="file" id="hidden-layer-img-upload" accept="image/*" style="display:none;" />
+<input type="file" id="hidden-eyedropper-img" accept="image/*" style="display:none;" />
+
+<script>
+(() => {
+  'use strict';
+
+  const BRAND_FOOTER = 'musicposter.shop';
+  const SHORTEST_IN = 40;
+  const MIN_YEAR = 1900;
+  const MAX_YEAR = 2500;
+  const UI_MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+  const SHORT_MONTHS = ['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+  const FULL_MONTHS = UI_MONTHS.map(m => m.toUpperCase());
+  const WEEKDAYS_SHORT = ['SUN','MON','TUE','WED','THU','FRI','SAT'];
+  const WEEKDAYS_LETTER = ['S','M','T','W','T','F','S'];
+  const WEEKDAYS_FULL = ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+
+  const LANGUAGES = [
+    { code:'en', label:'English (US)' },
+    { code:'ja', label:'Japanese (日本語)' },
+    { code:'ru', label:'Russian (Русский)' },
+    { code:'ko', label:'Korean (한국어)' },
+    { code:'zh', label:'Chinese (中文)' },
+    { code:'th', label:'Thai (ไทย)' },
+    { code:'id', label:'Indonesian (Bahasa)' },
+    { code:'hi', label:'Hindi (हिन्दी)' },
+    { code:'tr', label:'Turkish (Türkçe)' },
+    { code:'es', label:'Spanish (Español)' },
+    { code:'fr', label:'French (Français)' },
+    { code:'de', label:'German (Deutsch)' },
+    { code:'it', label:'Italian (Italiano)' },
+    { code:'pt', label:'Portuguese (Português)' },
+    { code:'ar', label:'Arabic (العربية)', rtl:true },
+    { code:'el', label:'Greek (Ελληνικά)' },
+    { code:'he', label:'Hebrew (עברית)', rtl:true },
+    { code:'vi', label:'Vietnamese (Tiếng Việt)' },
+    { code:'bn', label:'Bengali (বাংলা)' },
+    { code:'uk', label:'Ukrainian (Українська)' },
+  ];
+
+  const LANG_MONTHS = {
+    en: { short: SHORT_MONTHS, full: FULL_MONTHS },
+    ja: { short: ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'], full: ['睦月 · 1月','如月 · 2月','弥生 · 3月','卯月 · 4月','皐月 · 5月','水無月 · 6月','文月 · 7月','葉月 · 8月','長月 · 9月','神無月 · 10月','霜月 · 11月','師走 · 12月'] },
+    ru: { short: ['ЯНВ','ФЕВ','МАР','АПР','МАЙ','ИЮН','ИЮЛ','АВГ','СЕН','ОКТ','НОЯ','ДЕК'], full: ['ЯНВАРЬ','ФЕВРАЛЬ','МАРТ','АПРЕЛЬ','МАЙ','ИЮНЬ','ИЮЛЬ','АВГУСТ','СЕНТЯБРЬ','ОКТЯБРЬ','НОЯБРЬ','ДЕКАБРЬ'] },
+    ko: { short: ['1월','2월','3월','4월','5월','6월','7월','8월','9월','10월','11월','12월'], full: ['일월','이월','삼월','사월','오월','유월','칠월','팔월','구월','시월','십일월','십이월'] },
+    zh: { short: ['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'], full: ['一月','二月','三月','四月','五月','六月','七月','八月','九月','十月','十一月','十二月'] },
+    th: { short: ['ม.ค.','ก.พ.','มี.ค.','เม.ย.','พ.ค.','มิ.ย.','ก.ค.','ส.ค.','ก.ย.','ต.ค.','พ.ย.','ธ.ค.'], full: ['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'] },
+    id: { short: ['JAN','FEB','MAR','APR','MEI','JUN','JUL','AGU','SEP','OKT','NOV','DES'], full: ['JANUARI','FEBRUARI','MARET','APRIL','MEI','JUNI','JULI','AGUSTUS','SEPTEMBER','OKTOBER','NOVEMBER','DESEMBER'] },
+    hi: { short: ['जन','फर','मार्च','अप्रै','मई','जून','जुला','अग','सित','अक्टू','नव','दिस'], full: ['जनवरी','फ़रवरी','मार्च','अप्रैल','मई','जून','जुलाई','अगस्त','सितंबर','अक्टूबर','नवंबर','दिसंबर'] },
+    tr: { short: ['OCA','ŞUB','MAR','NİS','MAY','HAZ','TEM','AĞU','EYL','EKİ','KAS','ARA'], full: ['OCAK','ŞUBAT','MART','NİSAN','MAYIS','HAZİRAN','TEMMUZ','AĞUSTOS','EYLÜL','EKİM','KASIM','ARALIK'] },
+    es: { short: ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'], full: ['ENERO','FEBRERO','MARZO','ABRIL','MAYO','JUNIO','JULIO','AGOSTO','SEPTIEMBRE','OCTUBRE','NOVIEMBRE','DICIEMBRE'] },
+    fr: { short: ['JAN','FÉV','MAR','AVR','MAI','JUIN','JUIL','AOÛ','SEP','OCT','NOV','DÉC'], full: ['JANVIER','FÉVRIER','MARS','AVRIL','MAI','JUIN','JUILLET','AOÛT','SEPTEMBRE','OCTOBRE','NOVEMBRE','DÉCEMBRE'] },
+    de: { short: ['JAN','FEB','MÄR','APR','MAI','JUN','JUL','AUG','SEP','OKT','NOV','DEZ'], full: ['JANUAR','FEBRUAR','MÄRZ','APRIL','MAI','JUNI','JULI','AUGUST','SEPTEMBER','OKTOBER','NOVEMBER','DEZEMBER'] },
+    it: { short: ['GEN','FEB','MAR','APR','MAG','GIU','LUG','AGO','SET','OTT','NOV','DIC'], full: ['GENNAIO','FEBBRAIO','MARZO','APRILE','MAGGIO','GIUGNO','LUGLIO','AGOSTO','SETTEMBRE','OTTOBRE','NOVEMBRE','DICEMBRE'] },
+    pt: { short: ['JAN','FEV','MAR','ABR','MAI','JUN','JUL','AGO','SET','OUT','NOV','DEZ'], full: ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'] },
+    ar: { short: ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'], full: ['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'] },
+    el: { short: ['ΙΑΝ','ΦΕΒ','ΜΑΡ','ΑΠΡ','ΜΑΪ','ΙΟΥΝ','ΙΟΥΛ','ΑΥΓ','ΣΕΠ','ΟΚΤ','ΝΟΕ','ΔΕΚ'], full: ['ΙΑΝΟΥΑΡΙΟΣ','ΦΕΒΡΟΥΑΡΙΟΣ','ΜΑΡΤΙΟΣ','ΑΠΡΙΛΙΟΣ','ΜΑΪΟΣ','ΙΟΥΝΙΟΣ','ΙΟΥΛΙΟΣ','ΑΥΓΟΥΣΤΟΣ','ΣΕΠΤΕΜΒΡΙΟΣ','ΟΚΤΩΒΡΙΟΣ','ΝΟΕΜΒΡΙΟΣ','ΔΕΚΕΜΒΡΙΟΣ'] },
+    he: { short: ['ינו׳','פבר׳','מרץ','אפר׳','מאי','יוני','יולי','אוג׳','ספט׳','אוק׳','נוב׳','דצמ׳'], full: ['ינואר','פברואר','מרץ','אפריל','מאי','יוני','יולי','אוגוסט','ספטמבר','אוקטובר','נובמבר','דצמבר'] },
+    vi: { short: ['TH1','TH2','TH3','TH4','TH5','TH6','TH7','TH8','TH9','TH10','TH11','TH12'], full: ['THÁNG MỘT','THÁNG HAI','THÁNG BA','THÁNG TƯ','THÁNG NĂM','THÁNG SÁU','THÁNG BẢY','THÁNG TÁM','THÁNG CHÍN','THÁNG MƯỜI','THÁNG MƯỜI MỘT','THÁNG CHẠP'] },
+    bn: { short: ['জানু','ফেব্রু','মার্চ','এপ্রি','মে','জুন','জুলা','আগ','সেপ্টে','অক্টো','নভে','ডিসে'], full: ['জানুয়ারি','ফেব্রুয়ারি','মার্চ','এপ্রিল','মে','জুন','জুলাই','আগস্ট','সেপ্টেম্বর','অক্টোবর','নভেম্বর','ডিসেম্বর'] },
+    uk: { short: ['СІЧ','ЛЮТ','БЕР','КВІ','ТРА','ЧЕР','ЛИП','СЕР','ВЕР','ЖОВ','ЛИС','ГРУ'], full: ['СІЧЕНЬ','ЛЮТИЙ','БЕРЕЗЕНЬ','КВІТЕНЬ','ТРАВЕНЬ','ЧЕРВЕНЬ','ЛИПЕНЬ','СЕРПЕНЬ','ВЕРЕСЕНЬ','ЖОВТЕНЬ','ЛИСТОПАД','ГРУДЕНЬ'] },
+  };
+
+  const LANG_WEEKDAYS = {
+    en: { short: WEEKDAYS_SHORT, letter: WEEKDAYS_LETTER, full: WEEKDAYS_FULL },
+    ja: { short: ['日','月','火','水','木','金','土'], letter: ['日','月','火','水','木','金','土'], full: ['日曜日','月曜日','火曜日','水曜日','木曜日','金曜日','土曜日'] },
+    ru: { short: ['ВС','ПН','ВТ','СР','ЧТ','ПТ','СБ'], letter: ['В','П','В','С','Ч','П','С'], full: ['Воскресенье','Понедельник','Вторник','Среда','Четверг','Пятница','Суббота'] },
+    ko: { short: ['일','월','화','수','목','금','토'], letter: ['일','월','화','수','목','금','토'], full: ['일요일','월요일','화요일','수요일','목요일','금요일','토요일'] },
+    zh: { short: ['周日','周一','周二','周三','周四','周五','周六'], letter: ['日','一','二','三','四','五','六'], full: ['星期日','星期一','星期二','星期三','星期四','星期五','星期六'] },
+    th: { short: ['อา.','จ.','อ.','พ.','พฤ.','ศ.','ส.'], letter: ['อา','จ','อ','พ','พฤ','ศ','ส'], full: ['อาทิตย์','จันทร์','อังคาร','พุธ','พฤหัส','ศุกร์','เสาร์'] },
+    id: { short: ['MIN','SEN','SEL','RAB','KAM','JUM','SAB'], letter: ['M','S','S','R','K','J','S'], full: ['Minggu','Senin','Selasa','Rabu','Kamis','Jumat','Sabtu'] },
+    hi: { short: ['रवि','सोम','मंगल','बुध','गुरु','शुक्र','शनि'], letter: ['र','सो','मं','बु','गु','शु','श'], full: ['रविवार','सोमवार','मंगलवार','बुधवार','गुरुवार','शुक्रवार','शनिवार'] },
+    tr: { short: ['PAZ','PZT','SAL','ÇAR','PER','CUM','CMT'], letter: ['P','P','S','Ç','P','C','C'], full: ['Pazar','Pazartesi','Salı','Çarşamba','Perşembe','Cuma','Cumartesi'] },
+    es: { short: ['DOM','LUN','MAR','MIÉ','JUE','VIE','SÁB'], letter: ['D','L','M','X','J','V','S'], full: ['Domingo','Lunes','Martes','Miércoles','Jueves','Viernes','Sábado'] },
+    fr: { short: ['DIM','LUN','MAR','MER','JEU','VEN','SAM'], letter: ['D','L','M','M','J','V','S'], full: ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'] },
+    de: { short: ['SO','MO','DI','MI','DO','FR','SA'], letter: ['S','M','D','M','D','F','S'], full: ['Sonntag','Montag','Dienstag','Mittwoch','Donnerstag','Freitag','Samstag'] },
+    it: { short: ['DOM','LUN','MAR','MER','GIO','VEN','SAB'], letter: ['D','L','M','M','G','V','S'], full: ['Domenica','Lunedì','Martedì','Mercoledì','Giovedì','Venerdì','Sabato'] },
+    pt: { short: ['DOM','SEG','TER','QUA','QUI','SEX','SÁB'], letter: ['D','S','T','Q','Q','S','S'], full: ['Domingo','Segunda','Terça','Quarta','Quinta','Sexta','Sábado'] },
+    ar: { short: ['أحد','إثنين','ثلاثاء','أربعاء','خميس','جمعة','سبت'], letter: ['أ','إ','ث','أ','خ','ج','س'], full: ['الأحد','الإثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'] },
+    el: { short: ['ΚΥΡ','ΔΕΥ','ΤΡΙ','ΤΕΤ','ΠΕΜ','ΠΑΡ','ΣΑΒ'], letter: ['Κ','Δ','Τ','Τ','Π','Π','Σ'], full: ['Κυριακή','Δευτέρα','Τρίτη','Τετάρτη','Πέμπτη','Παρασκευή','Σάββατο'] },
+    he: { short: ['א׳','ב׳','ג׳','ד׳','ה׳','ו׳','ש׳'], letter: ['א','ב','ג','ד','ה','ו','ש'], full: ['ראשון','שני','שלישי','רביעי','חמישי','שישי','שבת'] },
+    vi: { short: ['CN','T2','T3','T4','T5','T6','T7'], letter: ['C','2','3','4','5','6','7'], full: ['Chủ Nhật','Thứ Hai','Thứ Ba','Thứ Tư','Thứ Năm','Thứ Sáu','Thứ Bảy'] },
+    bn: { short: ['রবি','সোম','মঙ্গল','বুধ','বৃহঃ','শুক্র','শনি'], letter: ['র','সো','ম','বু','বৃ','শু','শ'], full: ['রবিবার','সোমবার','মঙ্গলবার','বুধবার','বৃহস্পতিবার','শুক্রবার','শনিবার'] },
+    uk: { short: ['НД','ПН','ВТ','СР','ЧТ','ПТ','СБ'], letter: ['Н','П','В','С','Ч','П','С'], full: ['Неділя','Понеділок','Вівторок','Середа','Четвер','Пʼятниця','Субота'] },
+  };
+
+  const STICKERS = [
+    { id:'new-year-champagne', name:'New Year Toast', category:'Holidays', paths:`<circle cx="32" cy="32" r="27" fill="currentColor" opacity="0.14" stroke="currentColor" stroke-width="2.5"/><path d="M22 18h9l-1.5 11a4.5 4.5 0 0 1-9 0L19 18zm11 0h9l-1.5 11a4.5 4.5 0 0 1-9 0L30 18z" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/><path d="M24 33.5V47m-5 0h10m11-13.5V47m-5 0h10" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>` },
+    { id:'heart-valentine', name:'Heart Stamp', category:'Celebrations', paths:`<path d="M32 52C18 42 10 34 10 23.5A11.5 11.5 0 0 1 32 18a11.5 11.5 0 0 1 22 5.5C54 34 46 42 32 52z" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/>` },
+    { id:'clover-lucky', name:'Four-Leaf Clover', category:'Holidays', paths:`<circle cx="24" cy="22" r="9" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.4"/><circle cx="40" cy="22" r="9" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.4"/><circle cx="24" cy="37" r="9" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.4"/><circle cx="40" cy="37" r="9" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.4"/><path d="M32 32v23" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/>` },
+    { id:'easter-egg', name:'Easter Egg', category:'Holidays', paths:`<path d="M32 8C21 8 15 24 15 37a17 17 0 0 0 34 0C49 24 43 8 32 8z" fill="currentColor" opacity="0.18" stroke="currentColor" stroke-width="2.6"/><path d="M16 32l8-5 8 5 8-5 8 5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/>` },
+    { id:'firework-burst', name:'July 4th Burst', category:'Holidays', paths:`<path d="M32 8v12m0 24v12M8 32h12m24 0h12M15 15l9 9m16 16l9 9m0-34l-9 9M24 40l-9 9" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"/><circle cx="32" cy="32" r="5" fill="currentColor"/>` },
+    { id:'halloween-pumpkin', name:'Pumpkin', category:'Holidays', paths:`<path d="M32 16c-12 0-20 8-20 18s8 18 20 18 20-8 20-18-8-18-20-18z" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2.5"/><path d="M32 16v-6m0 6c-6 0-10 8-10 18s4 18 10 18m0-36c6 0 10 8 10 18s-4 18-10 18" fill="none" stroke="currentColor" stroke-width="2.2"/><polygon points="22,30 27,30 24.5,25" fill="currentColor"/><polygon points="37,30 42,30 39.5,25" fill="currentColor"/><path d="M23 39c3 4 15 4 18 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>` },
+    { id:'thanksgiving-leaf', name:'Autumn Leaf', category:'Seasons & Sky', paths:`<path d="M32 9l6 12 13-2-7 11 9 7-13 4 2 8-10-4-10 4 2-8-13-4 9-7-7-11 13 2z" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.4" stroke-linejoin="round"/><path d="M32 24v31" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>` },
+    { id:'christmas-tree', name:'Holiday Pine', category:'Holidays', paths:`<polygon points="32,8 18,27 25,27 14,43 50,43 39,27 46,27" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><rect x="28" y="43" width="8" height="11" fill="currentColor"/>` },
+    { id:'birthday-cake', name:'Birthday Cake', category:'Celebrations', paths:`<rect x="14" y="29" width="36" height="22" rx="3" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2.5"/><path d="M14 38c4 3 8 3 12 0s8-3 12 0 8 3 12 0M24 29v-8m8 8v-10m8 10v-8" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"/>` },
+    { id:'anniversary-ring', name:'Diamond Ring', category:'Celebrations', paths:`<circle cx="32" cy="39" r="14" fill="none" stroke="currentColor" stroke-width="3"/><polygon points="32,10 40,18 32,25 24,18" fill="currentColor" opacity="0.26" stroke="currentColor" stroke-width="2.3" stroke-linejoin="round"/>` },
+    { id:'graduation-cap', name:'Graduation Cap', category:'Celebrations', paths:`<polygon points="32,14 56,25 32,36 8,25" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M19 31v11c0 4 6 7 13 7s13-3 13-7V31m7-4v15" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>` },
+    { id:'summer-sun', name:'Solstice Sun', category:'Seasons & Sky', paths:`<circle cx="32" cy="32" r="12" fill="currentColor" opacity="0.25" stroke="currentColor" stroke-width="2.6"/><path d="M32 7v8m0 34v8M7 32h8m34 0h8M14.3 14.3l5.7 5.7m24 24l5.7 5.7m0-35.4L44 20M20 44l-5.7 5.7" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>` },
+    { id:'winter-snowflake', name:'Snowflake', category:'Seasons & Sky', paths:`<path d="M32 8v48M11 20l42 24M53 20L11 44M26 13l6 6 6-6m-12 38l6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>` },
+    { id:'crescent-moon', name:'Crescent Moon', category:'Seasons & Sky', paths:`<path d="M40 12A20 20 0 1 0 52 43a16 16 0 0 1-12-31z" fill="currentColor" opacity="0.24" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round"/>` },
+    { id:'star-sparkle', name:'Special Star', category:'Celebrations', paths:`<polygon points="32,8 38,24 55,24 41,34 46,51 32,41 18,51 23,34 9,24 26,24" fill="currentColor" opacity="0.22" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/>` },
+    { id:'vacation-plane', name:'Travel Day', category:'Celebrations', paths:`<path d="M53 12L10 29l15 7 7 15 21-39z" fill="currentColor" opacity="0.2" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M25 36L48 16" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>` },
+  ];
+
+  function getStickerMarkup(stickerId, color) {
+    const s = STICKERS.find(x => x.id === stickerId) || STICKERS[0];
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="128" height="128" style="color:${color}">${s.paths}</svg>`;
+  }
+  function getStickerDataUri(stickerId, color) {
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(getStickerMarkup(stickerId, color));
+  }
+  const MULTI_SCRIPT_STACK = "'Noto Sans', 'Noto Sans JP', 'Noto Sans KR', 'Noto Sans SC', 'Noto Sans Thai', 'Noto Sans Devanagari', 'Noto Sans Arabic', 'Noto Sans Hebrew', 'Noto Sans Bengali', system-ui, sans-serif";
+  function fontStack(f) { return `'${f}', ${MULTI_SCRIPT_STACK}`; }
+
+  const ORIGINAL_12 = [
+    { bg: '#f3e6d0', title: '#a82e33', ink: '#a82e33', accent: '#d98a2c' },
+    { bg: '#dd9fbb', title: '#c23f2c', ink: '#c23f2c', accent: '#6a3f8f' },
+    { bg: '#d9b02e', title: '#c4602a', ink: '#c4602a', accent: '#2f6b4c' },
+    { bg: '#d98d94', title: '#3a4da0', ink: '#3a4da0', accent: '#1d3d86' },
+    { bg: '#2f7a52', title: '#d98a2c', ink: '#d98a2c', accent: '#f3e6d0' },
+    { bg: '#6a3f8f', title: '#e6b830', ink: '#e6b830', accent: '#dd9fbb' },
+    { bg: '#d4d5b2', title: '#2f6b4c', ink: '#2f6b4c', accent: '#c4602a' },
+    { bg: '#b02a2a', title: '#efdcc6', ink: '#efdcc6', accent: '#d9b02e' },
+    { bg: '#9c3030', title: '#e8892a', ink: '#e8892a', accent: '#f3e6d0' },
+    { bg: '#cbcabb', title: '#1f6a6a', ink: '#1f6a6a', accent: '#b02a2a' },
+    { bg: '#76afb9', title: '#1d3d86', ink: '#1d3d86', accent: '#c23f2c' },
+    { bg: '#c3c23a', title: '#d0432c', ink: '#d0432c', accent: '#1d3d86' },
+  ];
+
+  const repeatT = t => Array.from({length:12}, () => ({...t}));
+  const cycleT = arr => Array.from({length:12}, (_,i) => ({...arr[i % arr.length]}));
+
+  const PALETTES = [
+    { id:'original-retro-12', name:'Original Retro 12 Months', category:'Original 12 Months', desc:'Distinct classic retro print palette for every month.', months: ORIGINAL_12 },
+    { id:'retro-bauhaus', name:'1974 Bauhaus Cream', category:'Retro Vintage', desc:'Warm parchment with crimson headline and espresso ink.', months: repeatT({bg:'#F2E8D5',title:'#B93429',ink:'#2B2623',accent:'#D99B26'}) },
+    { id:'retro-kodak', name:'70s Kodak & Mustard', category:'Retro Vintage', desc:'Analog ochre, burnt orange, and deep espresso.', months: repeatT({bg:'#E8B948',title:'#9C2D19',ink:'#261C15',accent:'#C45724'}) },
+    { id:'retro-midcentury', name:'Mid-Century Poster Series', category:'Retro Vintage', desc:'Alternating avocado, terracotta, and teal editions.', months: cycleT([{bg:'#EDE3D2',title:'#C85A32',ink:'#2F3E3B',accent:'#5B7553'},{bg:'#D8E0D2',title:'#B0412E',ink:'#24302C',accent:'#D49B35'},{bg:'#E6D2B5',title:'#1D4E5F',ink:'#262322',accent:'#C85A32'}]) },
+    { id:'retro-newsprint', name:'Vintage Newsprint & Cobalt', category:'Retro Vintage', desc:'Warm newsprint with high-contrast cobalt and vermilion.', months: repeatT({bg:'#EFECE4',title:'#1B458F',ink:'#1E242B',accent:'#C94A29'}) },
+    { id:'dark-obsidian', name:'Obsidian Gold', category:'Dark Modern', desc:'Matte black background with champagne gold typography.', months: repeatT({bg:'#111214',title:'#E5C37A',ink:'#E5E5E0',accent:'#C49A45'}) },
+    { id:'dark-slate', name:'Midnight Slate & Mint', category:'Dark Modern', desc:'Deep navy slate paired with crisp mint and glacier white.', months: repeatT({bg:'#0F172A',title:'#5EEAD4',ink:'#E2E8F0',accent:'#38BDF8'}) },
+    { id:'dark-noir', name:'Monochrome Noir', category:'Dark Modern', desc:'Architectural charcoal with bright studio white.', months: repeatT({bg:'#161618',title:'#FFFFFF',ink:'#D4D4D8',accent:'#A1A1AA'}) },
+    { id:'dark-crimson', name:'Crimson Night', category:'Dark Modern', desc:'Dark burgundy-charcoal with coral headlines.', months: repeatT({bg:'#171214',title:'#F87171',ink:'#F5ECEF',accent:'#FB923C'}) },
+    { id:'botanical-sage', name:'Eucalyptus & Sage', category:'Botanical', desc:'Soft botanical paper with deep forest green ink.', months: repeatT({bg:'#E8ECE4',title:'#244234',ink:'#2E4539',accent:'#8E6E46'}) },
+    { id:'botanical-olive', name:'Olive & Terracotta', category:'Botanical', desc:'Mediterranean limestone paired with olive & clay.', months: repeatT({bg:'#F3EFE6',title:'#7A422B',ink:'#454D32',accent:'#A66B48'}) },
+    { id:'botanical-herbarium', name:'Herbarium Pressed', category:'Botanical', desc:'Rotating botanical tones across the seasons.', months: cycleT([{bg:'#DCE4D7',title:'#2B4A38',ink:'#26382C',accent:'#B07D4F'},{bg:'#EFE7DA',title:'#4A5D3B',ink:'#2D3628',accent:'#9E563B'},{bg:'#E2DDD2',title:'#394F49',ink:'#25302E',accent:'#7D8B62'}]) },
+    { id:'minimal-swiss', name:'Swiss Grid International', category:'Editorial & Minimal', desc:'Pure architectural white, black, and Swiss vermilion.', months: repeatT({bg:'#FAFAFA',title:'#E11D48',ink:'#18181B',accent:'#DC2626'}) },
+    { id:'minimal-sand', name:'Warm Sand Editorial', category:'Editorial & Minimal', desc:'Gallery stone background with espresso typography.', months: repeatT({bg:'#F4EFEA',title:'#3E2F26',ink:'#4A3B32',accent:'#9C7A5C'}) },
+  ];
+
+  const FONT_CATS = ['All','Display & Poster','Retro & Vintage','Modern & Tech','Editorial Serif','Clean Sans'];
+  const FONTS = [
+    ['Dela Gothic One','Display & Poster'],['Chakra Petch','Modern & Tech'],['Anton','Display & Poster'],
+    ['Bebas Neue','Display & Poster'],['Oswald','Display & Poster'],['Archivo Black','Display & Poster'],
+    ['Black Ops One','Display & Poster'],['Bungee','Display & Poster'],['Fugaz One','Display & Poster'],
+    ['Righteous','Retro & Vintage'],['Russo One','Display & Poster'],['Titan One','Display & Poster'],
+    ['Passion One','Display & Poster'],['Bowlby One SC','Display & Poster'],['Rubik Mono One','Display & Poster'],
+    ['Syne','Display & Poster'],['Unbounded','Display & Poster'],['Bricolage Grotesque','Display & Poster'],
+    ['Abril Fatface','Retro & Vintage'],['Alfa Slab One','Retro & Vintage'],['Shrikhand','Retro & Vintage'],
+    ['Ultra','Retro & Vintage'],['Fascinate Inline','Retro & Vintage'],['Monoton','Retro & Vintage'],
+    ['Modak','Retro & Vintage'],['Lobster','Retro & Vintage'],['Pacifico','Retro & Vintage'],
+    ['Corben','Retro & Vintage'],['Cooper Hewitt','Retro & Vintage'],['Bitter','Editorial Serif'],
+    ['Fraunces','Editorial Serif'],['Playfair Display','Editorial Serif'],['Cormorant Garamond','Editorial Serif'],
+    ['DM Serif Display','Editorial Serif'],['Instrument Serif','Editorial Serif'],['Libre Baskerville','Editorial Serif'],
+    ['Bodoni Moda','Editorial Serif'],['Cinzel','Editorial Serif'],['Lora','Editorial Serif'],
+    ['Merriweather','Editorial Serif'],['EB Garamond','Editorial Serif'],['Newsreader','Editorial Serif'],
+    ['Spectral','Editorial Serif'],['Young Serif','Editorial Serif'],['Space Grotesk','Modern & Tech'],
+    ['Space Mono','Modern & Tech'],['Orbitron','Modern & Tech'],['Audiowide','Modern & Tech'],
+    ['Michroma','Modern & Tech'],['Rajdhani','Modern & Tech'],['Teko','Modern & Tech'],
+    ['Saira Condensed','Modern & Tech'],['Oxanium','Modern & Tech'],['Syncopate','Modern & Tech'],
+    ['JetBrains Mono','Modern & Tech'],['IBM Plex Mono','Modern & Tech'],['Share Tech Mono','Modern & Tech'],
+    ['VT323','Modern & Tech'],['Inter','Clean Sans'],['Plus Jakarta Sans','Clean Sans'],
+    ['DM Sans','Clean Sans'],['Montserrat','Clean Sans'],['Poppins','Clean Sans'],
+    ['Raleway','Clean Sans'],['Work Sans','Clean Sans'],['Outfit','Clean Sans'],
+    ['Manrope','Clean Sans'],['Figtree','Clean Sans'],['Barlow Condensed','Clean Sans'],
+    ['Antonio','Display & Poster'],['Fjalla One','Display & Poster'],['Staatliches','Display & Poster'],
+    ['Changa One','Display & Poster'],['Squada One','Display & Poster'],['Krona One','Display & Poster'],
+    ['Paytone One','Display & Poster'],['Secular One','Display & Poster'],['Kanit','Modern & Tech']
+  ].map(([family, category]) => ({ family, category }));
+
+  const loadedFonts = new Set(['Plus Jakarta Sans','JetBrains Mono']);
+  function ensureFont(family) {
+    if (!family || loadedFonts.has(family)) return;
+    loadedFonts.add(family);
+    const id = 'gf-' + family.toLowerCase().replace(/[^a-z0-9]+/g,'-');
+    if (document.getElementById(id)) return;
+    const link = document.createElement('link');
+    link.id = id; link.rel = 'stylesheet';
+    link.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(family).replace(/%20/g,'+') + ':wght@400;600;700&display=swap';
+    document.head.appendChild(link);
+  }
+
+  const RATIOS = [
+    { id:'retro', label:'Original Retro', w:611, h:805 },
+    { id:'2-3', label:'Poster 2:3', w:2, h:3 },
+    { id:'3-4', label:'18×24 Poster', w:3, h:4 },
+    { id:'4-5', label:'4:5 Print', w:4, h:5 },
+    { id:'1-1', label:'1:1 Square', w:1, h:1 },
+    { id:'16-9', label:'16:9 Wide', w:16, h:9 },
+    { id:'3-2', label:'3:2 Landscape', w:3, h:2 },
+    { id:'a-iso', label:'A-Series ISO', w:210, h:297 },
+  ];
+
+  // --- Calendar & US Holiday Math ---
+  function getDaysInMonth(y, m) { return new Date(y, m + 1, 0).getDate(); }
+  function getFirstOffset(y, m, weekStart) { return (new Date(y, m, 1).getDay() - weekStart + 7) % 7; }
+  function getRowCount(y, m, weekStart) { return Math.ceil((getFirstOffset(y, m, weekStart) + getDaysInMonth(y, m)) / 7); }
+  function getNthWeekday(y, m, wd, n) {
+    const first = new Date(y, m, 1).getDay();
+    return 1 + ((wd - first + 7) % 7) + (n - 1) * 7;
+  }
+  function getLastWeekday(y, m, wd) {
+    const dim = getDaysInMonth(y, m);
+    const last = new Date(y, m, dim).getDay();
+    return dim - ((last - wd + 7) % 7);
+  }
+  function computeEaster(year) {
+    const a = year % 19, b = Math.floor(year / 100), c = year % 100;
+    const d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
+    const g = Math.floor((b - f + 1) / 3), h = (19 * a + b - d - g + 15) % 30;
+    const i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7;
+    const m = Math.floor((a + 11 * h + 22 * l) / 451);
+    return [Math.floor((h + l - 7 * m + 114) / 31) - 1, ((h + l - 7 * m + 114) % 31) + 1];
+  }
+  function getUsHolidays(y, preset) {
+    if (preset === 'none') return {};
+    const out = {};
+    out['0-1'] = 'New Year’s Day';
+    out[`0-${getNthWeekday(y,0,1,3)}`] = 'Martin Luther King Jr. Day';
+    out[`1-${getNthWeekday(y,1,1,3)}`] = 'Presidents’ Day';
+    const [em, ed] = computeEaster(y); out[`${em}-${ed}`] = 'Easter';
+    out[`4-${getNthWeekday(y,4,0,2)}`] = 'Mother’s Day';
+    out[`4-${getLastWeekday(y,4,1)}`] = 'Memorial Day';
+    out['5-19'] = 'Juneteenth';
+    out[`5-${getNthWeekday(y,5,0,3)}`] = 'Father’s Day';
+    out['6-4'] = 'Independence Day';
+    out[`8-${getNthWeekday(y,8,1,1)}`] = 'Labor Day';
+    out[`9-${getNthWeekday(y,9,1,2)}`] = 'Indigenous Peoples’ Day';
+    out['9-31'] = 'Halloween';
+    out['10-11'] = 'Veterans Day';
+    out[`10-${getNthWeekday(y,10,4,4)}`] = 'Thanksgiving';
+    out['11-25'] = 'Christmas Day';
+    return out;
+  }
+  function getMoonPhase(y, m, d) {
+    const diff = (Date.UTC(y, m, d, 12) - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
+    const age = ((diff % 29.530588853) + 29.530588853) % 29.530588853;
+    const targets = [[0,0],[7.38,1],[14.765,2],[22.15,3],[29.53,0]];
+    for (const [t, p] of targets) if (Math.abs(age - t) < 0.5) return p;
+    return -1;
+  }
+
+  function computePrintDims(rw, rh, dpi = 300) {
+    const a = Math.max(0.1, rw) / Math.max(0.1, rh);
+    const widthIn = a >= 1 ? SHORTEST_IN * a : SHORTEST_IN;
+    const heightIn = a >= 1 ? SHORTEST_IN : SHORTEST_IN / a;
+    return {
+      widthIn: Math.round(widthIn * 100) / 100,
+      heightIn: Math.round(heightIn * 100) / 100,
+      widthPx: Math.round(widthIn * dpi),
+      heightPx: Math.round(heightIn * dpi),
+      dpi,
+    };
+  }
+
+  let uidCounter = 10;
+  function nextId(prefix) { uidCounter += 1; return `${prefix}-${uidCounter}`; }
+
+  function defaultLayers(theme, rw, rh) {
+    const a = rw / Math.max(0.1, rh);
+    if (a >= 1.6) {
+      return [
+        { id:'layer-month-title', kind:'monthTitle', name:'Month Title', x:3.5, y:5, width:26, height:22, rotation:0, zIndex:5, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title, fontFamily:'Dela Gothic One', fontWeight:400, fontSizeScale:1, letterSpacing:-0.02, lineHeight:0.82, textAlign:'left', textTransform:'uppercase', autoFitWidth:true },
+        { id:'layer-year-label', kind:'yearLabel', name:'Year Label', x:3.5, y:28, width:26, height:8, rotation:0, zIndex:4, visible:true, locked:false, opacity:0.9, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:700, fontSizeScale:1, letterSpacing:0.14, lineHeight:1, textAlign:'left', textTransform:'uppercase' },
+        { id:'layer-mini-cal', kind:'miniCalendar', name:'Next Month Mini', x:3.5, y:50, width:25, height:41, rotation:0, zIndex:3, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:600, fontSizeScale:1, letterSpacing:0.02, lineHeight:1.4, textAlign:'center', textTransform:'uppercase', miniMonthOffset:1, showMiniHeader:true },
+        { id:'layer-weekday-header', kind:'weekdayHeader', name:'Weekday Header', x:32, y:5.5, width:64.5, height:6.5, rotation:0, zIndex:2, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title, fontFamily:'Dela Gothic One', fontWeight:400, fontSizeScale:1, letterSpacing:0.03, lineHeight:1, textAlign:'center', textTransform:'uppercase' },
+        { id:'layer-calendar-grid', kind:'calendarGrid', name:'Calendar Grid', x:32, y:13.5, width:64.5, height:79.5, rotation:0, zIndex:1, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:700, fontSizeScale:1, letterSpacing:0, lineHeight:1.2, textAlign:'left', textTransform:'uppercase', borderWidth:1.4, cellPadding:8, showMoons:true, dayNumberSize:1, noteTextSize:1, weekendTint:false },
+      ];
+    }
+    if (a > 1.15) {
+      return [
+        { id:'layer-month-title', kind:'monthTitle', name:'Month Title', x:3.5, y:3.5, width:48, height:22, rotation:0, zIndex:5, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title, fontFamily:'Dela Gothic One', fontWeight:400, fontSizeScale:1, letterSpacing:-0.02, lineHeight:0.8, textAlign:'left', textTransform:'uppercase', autoFitWidth:true },
+        { id:'layer-year-label', kind:'yearLabel', name:'Year Label', x:53, y:5, width:14, height:7, rotation:0, zIndex:4, visible:true, locked:false, opacity:0.9, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:700, fontSizeScale:1, letterSpacing:0.14, lineHeight:1, textAlign:'left', textTransform:'uppercase' },
+        { id:'layer-mini-cal', kind:'miniCalendar', name:'Next Month Mini', x:69, y:3.5, width:27.5, height:22, rotation:0, zIndex:3, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:600, fontSizeScale:1, letterSpacing:0.02, lineHeight:1.4, textAlign:'center', textTransform:'uppercase', miniMonthOffset:1, showMiniHeader:true },
+        { id:'layer-weekday-header', kind:'weekdayHeader', name:'Weekday Header', x:3.5, y:26.8, width:93, height:5.5, rotation:0, zIndex:2, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title, fontFamily:'Dela Gothic One', fontWeight:400, fontSizeScale:1, letterSpacing:0.03, lineHeight:1, textAlign:'center', textTransform:'uppercase' },
+        { id:'layer-calendar-grid', kind:'calendarGrid', name:'Calendar Grid', x:3.5, y:33.2, width:93, height:60.5, rotation:0, zIndex:1, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:700, fontSizeScale:1, letterSpacing:0, lineHeight:1.2, textAlign:'left', textTransform:'uppercase', borderWidth:1.4, cellPadding:8, showMoons:true, dayNumberSize:1, noteTextSize:1, weekendTint:false },
+      ];
+    }
+    const sq = a >= 0.85 && a <= 1.15;
+    return [
+      { id:'layer-month-title', kind:'monthTitle', name:'Month Title', x:3.4, y:3.2, width:63, height:sq?22.5:24, rotation:0, zIndex:5, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title, fontFamily:'Dela Gothic One', fontWeight:400, fontSizeScale:1, letterSpacing:-0.02, lineHeight:0.78, textAlign:'left', textTransform:'uppercase', autoFitWidth:true },
+      { id:'layer-year-label', kind:'yearLabel', name:'Year Label', x:69.5, y:3.4, width:27, height:3.6, rotation:0, zIndex:4, visible:true, locked:false, opacity:0.92, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:700, fontSizeScale:1, letterSpacing:0.16, lineHeight:1, textAlign:'right', textTransform:'uppercase' },
+      { id:'layer-mini-cal', kind:'miniCalendar', name:'Next Month Mini', x:69.5, y:8, width:27, height:sq?17.5:18, rotation:0, zIndex:3, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:600, fontSizeScale:1, letterSpacing:0.02, lineHeight:1.5, textAlign:'center', textTransform:'uppercase', miniMonthOffset:1, showMiniHeader:true },
+      { id:'layer-weekday-header', kind:'weekdayHeader', name:'Weekday Header', x:3.4, y:sq?29:30, width:93.2, height:sq?5:4.5, rotation:0, zIndex:2, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title, fontFamily:'Dela Gothic One', fontWeight:400, fontSizeScale:1, letterSpacing:0.03, lineHeight:1, textAlign:'center', textTransform:'uppercase' },
+      { id:'layer-calendar-grid', kind:'calendarGrid', name:'Calendar Grid', x:3.4, y:sq?35.2:35.5, width:93.2, height:sq?59:59.2, rotation:0, zIndex:1, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink, fontFamily:'Chakra Petch', fontWeight:700, fontSizeScale:1, letterSpacing:0, lineHeight:1.2, textAlign:'left', textTransform:'uppercase', borderWidth:1.4, cellPadding:8, showMoons:true, dayNumberSize:1, noteTextSize:1, weekendTint:false },
+    ];
+  }
+
+  const state = {
+    year: 2027,
+    selectedMonth: 0,
+    viewMode: 'editor',
+    weekStart: 0,
+    weekdayFormat: 'short',
+    titleFormat: 'short',
+    language: 'en',
+    holidayPreset: 'us',
+    aspectRatio: { ...RATIOS[0] },
+    ratioCat: 'All',
+    autoReflow: true,
+    snapEnabled: true,
+    activePaletteId: PALETTES[0].id,
+    customSwatches: [],
+    leftTab: 'layers',
+    paletteCat: 'All',
+    alignTarget: 'canvas',
+    zoomMode: 'fit',
+    selectedIds: ['layer-month-title'],
+    dayNotes: {},
+    months: ORIGINAL_12.map(t => ({
+      theme: { ...t },
+      bg: { color: t.bg, imageUrl: '', imageFit: 'cover', imageOpacity: 1, imageScale: 1, imageBlur: 0, overlayColor: '#000000', overlayOpacity: 0 },
+      layers: defaultLayers(t, RATIOS[0].w, RATIOS[0].h),
+    })),
+  };
+
+  function getOrientation(w, h) {
+    const r = w / Math.max(0.1, h);
+    if (r >= 0.92 && r <= 1.08) return 'Square';
+    return r > 1 ? 'Landscape' : 'Portrait';
+  }
+  function getMonthTitleText(lang, monthIdx, fmt) {
+    const pack = LANG_MONTHS[lang] || LANG_MONTHS.en;
+    return fmt === 'full' ? pack.full[monthIdx] : pack.short[monthIdx];
+  }
+  function getLangWeekdays(lang, fmt, weekStart) {
+    const pack = LANG_WEEKDAYS[lang] || LANG_WEEKDAYS.en;
+    const arr = fmt === 'full' ? pack.full : fmt === 'letter' ? pack.letter : pack.short;
+    return Array.from({length:7}, (_,i) => arr[(weekStart + i) % 7]);
+  }
+
+  let history = [];
+  let redoStack = [];
+  let exportFmt = 'png';
+  let armedColorField = 'bg';
+  let refSampleCanvas = null;
+
+  function cloneStateSnapshot() {
+    return JSON.parse(JSON.stringify({
+      year: state.year, weekStart: state.weekStart, weekdayFormat: state.weekdayFormat,
+      titleFormat: state.titleFormat, holidayPreset: state.holidayPreset,
+      aspectRatio: state.aspectRatio, activePaletteId: state.activePaletteId,
+      dayNotes: state.dayNotes, months: state.months
+    }));
+  }
+  function pushHistory() {
+    history.push(cloneStateSnapshot());
+    if (history.length > 35) history.shift();
+    redoStack = [];
+  }
+  function restoreSnapshot(snap) {
+    Object.assign(state, snap);
+    renderAll();
+  }
+
+  function syncSystemicAcrossMonths(sourceLayers) {
+    state.months.forEach((m, idx) => {
+      if (idx === state.selectedMonth) { m.layers = sourceLayers; return; }
+      const prevMap = new Map(m.layers.map(l => [l.id, l]));
+      m.layers = sourceLayers.map(src => {
+        const prev = prevMap.get(src.id);
+        let col = src.color;
+        if (src.colorRole === 'title') col = m.theme.title;
+        else if (src.colorRole === 'ink') col = m.theme.ink;
+        else if (src.colorRole === 'accent') col = m.theme.accent;
+        else if (prev && prev.colorRole === 'custom') col = prev.color;
+        return {
+          ...JSON.parse(JSON.stringify(src)),
+          color: col,
+          imageUrl: src.kind === 'image' && prev?.imageUrl ? prev.imageUrl : src.imageUrl,
+        };
+      });
+    });
+  }
+
+  function getGroupBounds(layers) {
+    if (!layers.length) return null;
+    const minX = Math.min(...layers.map(l => l.x));
+    const minY = Math.min(...layers.map(l => l.y));
+    const maxX = Math.max(...layers.map(l => l.x + l.width));
+    const maxY = Math.max(...layers.map(l => l.y + l.height));
+    return { x: minX, y: minY, width: Math.max(1, maxX - minX), height: Math.max(1, maxY - minY) };
+  }
+
+  function resizeGroup(layers, ids, oldB, newB) {
+    const set = new Set(ids);
+    const sx = newB.width / Math.max(0.01, oldB.width);
+    const sy = newB.height / Math.max(0.01, oldB.height);
+    return layers.map(l => {
+      if (!set.has(l.id) || l.locked) return l;
+      return {
+        ...l,
+        x: Math.round((newB.x + (l.x - oldB.x) * sx) * 100) / 100,
+        y: Math.round((newB.y + (l.y - oldB.y) * sy) * 100) / 100,
+        width: Math.round(Math.max(1, l.width * sx) * 100) / 100,
+        height: Math.round(Math.max(1, l.height * sy) * 100) / 100,
+      };
+    });
+  }
+
+  function rotateGroup(layers, ids, centerPct, deltaDeg, aspect) {
+    const set = new Set(ids);
+    const rad = (deltaDeg * Math.PI) / 180;
+    const cos = Math.cos(rad), sin = Math.sin(rad);
+    const a = Math.max(0.1, aspect);
+    const gcx = centerPct.x * a, gcy = centerPct.y;
+    return layers.map(l => {
+      if (!set.has(l.id) || l.locked) return l;
+      const ox = (l.x + l.width / 2) * a - gcx;
+      const oy = (l.y + l.height / 2) - gcy;
+      const ncx = (gcx + ox * cos - oy * sin) / a;
+      const ncy = gcy + ox * sin + oy * cos;
+      let rot = Math.round(l.rotation + deltaDeg);
+      while (rot > 180) rot -= 360;
+      while (rot < -180) rot += 360;
+      return {
+        ...l,
+        x: Math.round((ncx - l.width / 2) * 100) / 100,
+        y: Math.round((ncy - l.height / 2) * 100) / 100,
+        rotation: rot,
+      };
+    });
+  }
+
+  function applyTheme(m, theme) {
+    m.theme = { ...theme };
+    m.bg.color = theme.bg;
+    m.layers.forEach(l => {
+      if (l.colorRole === 'title') l.color = theme.title;
+      else if (l.colorRole === 'ink') l.color = theme.ink;
+      else if (l.colorRole === 'accent') l.color = theme.accent;
+    });
+  }
+
+  function formatCase(str, tr) {
+    if (tr === 'uppercase') return str.toUpperCase();
+    if (tr === 'lowercase') return str.toLowerCase();
+    return str;
+  }
+
+  // --- Stage Rendering ---
+  function computeStageSize() {
+    const vp = document.getElementById('canvas-viewport');
+    const maxW = Math.max(200, vp.clientWidth - 48);
+    const maxH = Math.max(200, vp.clientHeight - 76);
+    const a = state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h);
+    let w = maxW, h = w / a;
+    if (h > maxH) { h = maxH; w = h * a; }
+    const mult = state.zoomMode === 'fit' ? 1 : state.zoomMode;
+    return { w: Math.round(w * mult), h: Math.round(h * mult) };
+  }
+
+  function buildLayerInnerHtml(layer, monthIdx, cw, ch) {
+    ensureFont(layer.fontFamily);
+    const shortest = Math.min(cw, ch);
+    const lw = (layer.width / 100) * cw;
+    const lh = (layer.height / 100) * ch;
+    const ff = fontStack(layer.fontFamily);
+    const langInfo = LANGUAGES.find(x => x.code === state.language) || LANGUAGES[0];
+    const dirAttr = langInfo.rtl ? 'rtl' : 'ltr';
+
+    if (layer.kind === 'monthTitle') {
+      const raw = layer.customText?.trim() ? layer.customText : getMonthTitleText(state.language, monthIdx, state.titleFormat);
+      const txt = formatCase(raw, layer.textTransform);
+      const fs = Math.max(8, lh * 0.92 * (layer.fontSizeScale || 1));
+      const jc = layer.textAlign === 'center' ? 'center' : layer.textAlign === 'right' ? 'flex-end' : 'flex-start';
+      return `<div dir="${dirAttr}" style="width:100%;height:100%;display:flex;align-items:flex-start;justify-content:${jc};overflow:visible;">
+        <span data-autofit="${layer.autoFitWidth !== false ? '1':'0'}" style="font-family:${ff};font-weight:${layer.fontWeight||400};font-size:${fs}px;line-height:${layer.lineHeight||0.78};letter-spacing:${layer.letterSpacing||0}em;color:${layer.color};white-space:nowrap;display:inline-block;transform-origin:${layer.textAlign||'left'} top;">${escHtml(txt)}</span>
+      </div>`;
+    }
+    if (layer.kind === 'yearLabel') {
+      const txt = formatCase(layer.customText?.trim() || String(state.year), layer.textTransform);
+      const fs = Math.max(7, Math.min(lh * 0.86, lw * 0.28) * (layer.fontSizeScale || 1));
+      const jc = layer.textAlign === 'center' ? 'center' : layer.textAlign === 'right' ? 'flex-end' : 'flex-start';
+      return `<div style="width:100%;height:100%;display:flex;align-items:center;justify-content:${jc};font-family:${ff};font-weight:${layer.fontWeight||700};font-size:${fs}px;letter-spacing:${layer.letterSpacing||0.14}em;color:${layer.color};white-space:nowrap;">${escHtml(txt)}</div>`;
+    }
+    if (layer.kind === 'weekdayHeader') {
+      const labels = getLangWeekdays(state.language, state.weekdayFormat, state.weekStart);
+      const fs = Math.max(6, Math.min(lh * 0.72, (lw / 7) * 0.32) * (layer.fontSizeScale || 1));
+      return `<div style="width:100%;height:100%;display:grid;grid-template-columns:repeat(7,1fr);align-items:center;text-align:center;font-family:${ff};font-weight:${layer.fontWeight||400};font-size:${fs}px;letter-spacing:${layer.letterSpacing||0.03}em;color:${layer.color};">
+        ${labels.map(d => `<span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(formatCase(d, layer.textTransform))}</span>`).join('')}
+      </div>`;
+    }
+    if (layer.kind === 'miniCalendar') {
+      const off = layer.miniMonthOffset ?? 1;
+      const total = monthIdx + off;
+      const mm = ((total % 12) + 12) % 12;
+      const my = state.year + Math.floor(total / 12);
+      const dim = getDaysInMonth(my, mm);
+      const first = getFirstOffset(my, mm, state.weekStart);
+      const rows = Math.ceil((first + dim) / 7);
+      const showH = layer.showMiniHeader !== false;
+      const headerH = showH ? lh * 0.16 : 0;
+      const fs = Math.max(5, Math.min((lw / 7) * 0.42, ((lh - headerH) / (1 + rows)) * 0.54) * (layer.fontSizeScale || 1));
+      const wk = getLangWeekdays(state.language, 'short', state.weekStart);
+      let cells = wk.map(w => `<span style="font-weight:700;font-size:${fs*0.92}px;overflow:hidden;">${escHtml(w)}</span>`).join('');
+      for (let i=0;i<first;i++) cells += '<span></span>';
+      for (let d=1;d<=dim;d++) cells += `<span class="mono">${d}</span>`;
+      const miniTitle = getMonthTitleText(state.language, mm, 'short');
+      return `<div style="width:100%;height:100%;display:flex;flex-direction:column;font-family:${ff};color:${layer.color};overflow:hidden;">
+        ${showH ? `<div style="height:${headerH}px;font-size:${fs*1.15}px;font-weight:700;white-space:nowrap;">${escHtml(miniTitle)} ${my}</div>`:''}
+        <div style="flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(${1+rows},1fr);align-items:center;text-align:center;font-size:${fs}px;font-weight:${layer.fontWeight||600};">${cells}</div>
+      </div>`;
+    }
+    if (layer.kind === 'calendarGrid') {
+      const dim = getDaysInMonth(state.year, monthIdx);
+      const first = getFirstOffset(state.year, monthIdx, state.weekStart);
+      const rows = getRowCount(state.year, monthIdx, state.weekStart);
+      const holidays = getUsHolidays(state.year, state.holidayPreset);
+      const colW = lw / 7, rowH = lh / rows;
+      const sw = Math.max(0.5, ((layer.borderWidth ?? 1.4) / 1000) * cw);
+      const pad = ((layer.cellPadding ?? 8) / 1000) * shortest;
+      const dayFs = Math.max(6, Math.min(colW, rowH) * 0.19 * (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1));
+      const noteFs = Math.max(5, Math.min(colW, rowH) * 0.125 * (layer.noteTextSize ?? 1) * (layer.fontSizeScale || 1));
+      let cells = '';
+      for (let i=0; i<rows*7; i++) {
+        const col = i % 7, d = i - first + 1;
+        const jsDay = (state.weekStart + col) % 7;
+        const wkTint = layer.weekendTint && (jsDay === 0 || jsDay === 6) ? `background:rgba(128,128,128,0.12);` : '';
+        let inner = '';
+        if (d >= 1 && d <= dim) {
+          const nk = `${state.year}-${monthIdx}-${d}`;
+          const rawN = state.dayNotes[nk] !== undefined ? state.dayNotes[nk] : (holidays[`${monthIdx}-${d}`] || '');
+          const note = formatCase(rawN, layer.textTransform);
+          const moon = layer.showMoons !== false ? getMoonPhase(state.year, monthIdx, d) : -1;
+          const ms = dayFs * 0.76;
+          const moonBg = moon === 0 ? layer.color : moon === 1 ? `linear-gradient(90deg,${layer.color} 50%,transparent 50%)` : moon === 3 ? `linear-gradient(270deg,${layer.color} 50%,transparent 50%)` : 'transparent';
+          inner = `<div style="display:flex;flex-direction:column;height:100%;">
+            <div style="display:flex;align-items:center;gap:3px;line-height:1;">
+              <span class="mono" style="font-size:${dayFs}px;font-weight:700;">${d}</span>
+              ${moon >= 0 ? `<span style="display:inline-block;width:${ms}px;height:${ms}px;border-radius:999px;border:${Math.max(1,ms*0.12)}px solid ${layer.color};background:${moonBg};"></span>` : ''}
+            </div>
+            ${note ? `<div style="margin-top:2px;font-size:${noteFs}px;line-height:1.18;font-weight:600;overflow:hidden;word-break:break-word;">${escHtml(note)}</div>` : ''}
+          </div>`;
+        }
+        cells += `<div data-cal-day="${d>=1&&d<=dim?d:''}" style="position:relative;min-width:0;min-height:0;overflow:hidden;border-right:${sw}px solid ${layer.color};border-bottom:${sw}px solid ${layer.color};padding:${pad}px;${wkTint}">${inner}</div>`;
+      }
+      return `<div style="width:100%;height:100%;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(${rows},1fr);border-top:${sw}px solid ${layer.color};border-left:${sw}px solid ${layer.color};font-family:${ff};color:${layer.color};">${cells}</div>`;
+    }
+    if (layer.kind === 'text') {
+      const txt = formatCase(layer.customText ?? 'Custom Text', layer.textTransform);
+      const fs = Math.max(8, shortest * 0.032 * (layer.fontSizeScale || 1));
+      const pad = ((layer.textPadding ?? 8) / 1000) * shortest;
+      return `<div style="width:100%;height:100%;padding:${pad}px;font-family:${ff};font-weight:${layer.fontWeight||600};font-size:${fs}px;line-height:${layer.lineHeight||1.25};letter-spacing:${layer.letterSpacing||0}em;text-align:${layer.textAlign||'left'};color:${layer.color};white-space:pre-wrap;word-break:break-word;overflow:hidden;">${escHtml(txt)}</div>`;
+    }
+    if (layer.kind === 'shape') {
+      const st = layer.shapeType || 'rect';
+      const sw = ((layer.strokeWidth ?? 2) / 1000) * shortest;
+      const fc = layer.fillColor || layer.color, sc = layer.strokeColor || layer.color, fo = layer.fillOpacity ?? 1;
+      if (st === 'line') return `<div style="width:100%;height:100%;display:flex;align-items:center;"><div style="width:100%;height:${Math.max(1,sw)}px;background:${sc};"></div></div>`;
+      if (st === 'circle') return `<svg width="100%" height="100%" viewBox="0 0 ${Math.max(1,lw)} ${Math.max(1,lh)}" preserveAspectRatio="none"><ellipse cx="${lw/2}" cy="${lh/2}" rx="${Math.max(0.5,lw/2-sw/2)}" ry="${Math.max(0.5,lh/2-sw/2)}" fill="${fc}" fill-opacity="${fo}" stroke="${sc}" stroke-width="${sw}"/></svg>`;
+      const r = Math.min(lw/2, lh/2, ((layer.cornerRadius||0)/1000)*shortest);
+      return `<div style="width:100%;height:100%;border-radius:${r}px;border:${sw}px solid ${sc};background:${fc};opacity:${fo};"></div>`;
+    }
+    if (layer.kind === 'image') {
+      if (!layer.imageUrl) return `<div style="width:100%;height:100%;border:1px dashed ${layer.color};display:flex;align-items:center;justify-content:center;">No Image</div>`;
+      return `<img src="${layer.imageUrl}" draggable="false" style="width:100%;height:100%;object-fit:${layer.imageFit||'cover'};pointer-events:none;" />`;
+    }
+    if (layer.kind === 'sticker') {
+      const uri = getStickerDataUri(layer.stickerId || STICKERS[0].id, layer.color);
+      return `<img src="${uri}" draggable="false" style="width:100%;height:100%;object-fit:contain;pointer-events:none;" />`;
+    }
+    return '';
+  }
+
+  function escHtml(s) {
+    return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  }
+
+  function applyTitleAutoFit(container) {
+    container.querySelectorAll('[data-autofit="1"]').forEach(span => {
+      const parentW = span.parentElement.clientWidth;
+      const natW = span.scrollWidth;
+      if (parentW > 0 && natW > parentW) {
+        span.style.transform = `scaleX(${parentW / natW})`;
+      } else {
+        span.style.transform = 'scaleX(1)';
+      }
+    });
+  }
+
+  function renderStage() {
+    const sheet = document.getElementById('canvas-sheet');
+    const { w, h } = computeStageSize();
+    const mData = state.months[state.selectedMonth];
+    sheet.style.width = w + 'px';
+    sheet.style.height = h + 'px';
+    sheet.style.backgroundColor = mData.bg.color || mData.theme.bg;
+
+    let html = '';
+    if (mData.bg.imageUrl) {
+      const blur = mData.bg.imageBlur > 0 ? `filter:blur(${((mData.bg.imageBlur/1000)*Math.min(w,h)).toFixed(1)}px);` : '';
+      if (mData.bg.imageFit === 'tile') {
+        html += `<div style="position:absolute;inset:0;pointer-events:none;opacity:${mData.bg.imageOpacity};${blur}background-image:url(${mData.bg.imageUrl});background-repeat:repeat;background-size:${mData.bg.imageScale*25}%;"></div>`;
+      } else {
+        html += `<img src="${mData.bg.imageUrl}" style="position:absolute;inset:0;width:100%;height:100%;pointer-events:none;object-fit:${mData.bg.imageFit==='fill'?'fill':mData.bg.imageFit};opacity:${mData.bg.imageOpacity};transform:scale(${mData.bg.imageScale});${blur}" />`;
+      }
+    }
+    if (mData.bg.overlayOpacity > 0) {
+      html += `<div style="position:absolute;inset:0;pointer-events:none;background:${mData.bg.overlayColor};opacity:${mData.bg.overlayOpacity};"></div>`;
+    }
+
+    const sorted = [...mData.layers].filter(l => l.visible).sort((a,b) => a.zIndex - b.zIndex);
+    const isGroup = state.selectedIds.length >= 2;
+    const dirs = [['nw','-5px','-5px','nwse-resize'],['n','-5px','calc(50% - 5px)','ns-resize'],['ne','-5px','calc(100% - 5px)','nesw-resize'],['e','calc(50% - 5px)','calc(100% - 5px)','ew-resize'],['se','calc(100% - 5px)','calc(100% - 5px)','nwse-resize'],['s','calc(100% - 5px)','calc(50% - 5px)','ns-resize'],['sw','calc(100% - 5px)','-5px','nesw-resize'],['w','calc(50% - 5px)','-5px','ew-resize']];
+
+    for (const l of sorted) {
+      const sel = state.selectedIds.includes(l.id);
+      const cls = `canvas-layer${sel ? (isGroup ? ' group-member':' selected') : ''}${l.locked?' locked':''}`;
+      let handles = '';
+      if (sel && !isGroup && !l.locked) {
+        handles = dirs.map(([d,t,lf,cur]) => `<div class="handle" data-resize="${d}" data-lid="${l.id}" style="top:${t};left:${lf};cursor:${cur};"></div>`).join('') +
+          `<div class="rotate-handle" data-rotate-lid="${l.id}" title="Rotate">↻</div>`;
+      }
+      html += `<div class="${cls}" data-lid="${l.id}" style="left:${l.x}%;top:${l.y}%;width:${l.width}%;height:${l.height}%;opacity:${l.opacity};z-index:${l.zIndex};${l.rotation?`transform:rotate(${l.rotation}deg);`:''}">
+        ${buildLayerInnerHtml(l, state.selectedMonth, w, h)}
+        <div class="layer-outline">${handles}</div>
+      </div>`;
+    }
+
+    if (isGroup) {
+      const selLayers = mData.layers.filter(l => state.selectedIds.includes(l.id));
+      const gb = getGroupBounds(selLayers);
+      if (gb) {
+        const gHandles = dirs.map(([d,t,lf,cur]) => `<div class="handle" data-group-resize="${d}" style="top:${t};left:${lf};cursor:${cur};"></div>`).join('') +
+          `<div class="rotate-handle" id="group-rotate-handle" title="Rotate Group">↻</div>`;
+        html += `<div id="group-selection-box" class="group-box" style="left:${gb.x}%;top:${gb.y}%;width:${gb.width}%;height:${gb.height}%;">${gHandles}</div>`;
+      }
+    }
+
+    const footerFs = Math.max(8, Math.min(w, h) * 0.0155);
+    html += `<div class="brand-footer" style="font-size:${footerFs}px;color:${mData.theme.ink};">${BRAND_FOOTER}</div>`;
+    sheet.innerHTML = html;
+    applyTitleAutoFit(sheet);
+    renderFloatingBar();
+  }
+
+  function renderFloatingBar() {
+    const bar = document.getElementById('floating-bar');
+    if (state.selectedIds.length === 1) {
+      const l = state.months[state.selectedMonth].layers.find(x => x.id === state.selectedIds[0]);
+      if (!l) { bar.className = 'floating-bar no-print'; return; }
+      bar.className = 'floating-bar no-print visible';
+      bar.innerHTML = `<span style="font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(l.name)}</span>
+        <div class="divider-v"></div>
+        <button class="btn btn-xs" id="fb-up">Fwd</button>
+        <button class="btn btn-xs" id="fb-down">Back</button>
+        <button class="btn btn-xs" id="fb-lock">${l.locked?'Unlock':'Lock'}</button>
+        <button class="btn btn-xs" id="fb-dup">Duplicate</button>
+        <button class="btn btn-xs" id="fb-del" style="color:var(--danger);">Delete</button>`;
+      bar.querySelector('#fb-up').onclick = () => reorderLayer(l.id, 'up');
+      bar.querySelector('#fb-down').onclick = () => reorderLayer(l.id, 'down');
+      bar.querySelector('#fb-lock').onclick = () => updateLayerProp(l.id, { locked: !l.locked });
+      bar.querySelector('#fb-dup').onclick = () => duplicateLayer(l.id);
+      bar.querySelector('#fb-del').onclick = () => deleteLayer(l.id);
+    } else if (state.selectedIds.length >= 2) {
+      bar.className = 'floating-bar no-print visible';
+      bar.innerHTML = `<span style="font-weight:600;color:#60a5fa;">${state.selectedIds.length} layers selected</span><div class="divider-v"></div><span style="color:var(--muted);">Drag handles to move, resize, or rotate as a group</span>`;
+    } else {
+      bar.className = 'floating-bar no-print';
+    }
+  }
+
+  // --- Pointer Interactions (Move, Resize, Rotate, Group Transform, Marquee) ---
+  let drag = null;
+  const sheetEl = document.getElementById('canvas-sheet');
+
+  sheetEl.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const rect = sheetEl.getBoundingClientRect();
+    const layers = state.months[state.selectedMonth].layers;
+
+    const gResize = e.target.closest('[data-group-resize]');
+    if (gResize) {
+      e.stopPropagation();
+      const gb = getGroupBounds(layers.filter(l => state.selectedIds.includes(l.id)));
+      if (!gb) return;
+      pushHistory();
+      drag = { type:'groupResize', handle:gResize.dataset.groupResize, sx:e.clientX, sy:e.clientY, initLayers:JSON.parse(JSON.stringify(layers)), initIds:[...state.selectedIds], initGB:gb };
+      return;
+    }
+    if (e.target.closest('#group-rotate-handle')) {
+      e.stopPropagation();
+      const gb = getGroupBounds(layers.filter(l => state.selectedIds.includes(l.id)));
+      if (!gb) return;
+      const gcxPct = gb.x + gb.width/2, gcyPct = gb.y + gb.height/2;
+      const cx = rect.left + (gcxPct/100)*rect.width, cy = rect.top + (gcyPct/100)*rect.height;
+      pushHistory();
+      drag = { type:'groupRotate', initLayers:JSON.parse(JSON.stringify(layers)), initIds:[...state.selectedIds], cx, cy, gCenter:{x:gcxPct,y:gcyPct}, startAngle:Math.atan2(e.clientY-cy, e.clientX-cx) };
+      return;
+    }
+    if (e.target.closest('#group-selection-box')) {
+      e.stopPropagation();
+      pushHistory();
+      drag = { type:'move', sx:e.clientX, sy:e.clientY, initLayers:JSON.parse(JSON.stringify(layers)), initIds:[...state.selectedIds] };
+      return;
+    }
+
+    const rHandle = e.target.closest('[data-resize]');
+    if (rHandle) {
+      e.stopPropagation();
+      const lid = rHandle.dataset.lid;
+      const l = layers.find(x => x.id === lid);
+      if (!l || l.locked) return;
+      pushHistory();
+      drag = { type:'resize', lid, handle:rHandle.dataset.resize, sx:e.clientX, sy:e.clientY, initLayers:JSON.parse(JSON.stringify(layers)) };
+      return;
+    }
+    const rotHandle = e.target.closest('[data-rotate-lid]');
+    if (rotHandle) {
+      e.stopPropagation();
+      const lid = rotHandle.dataset.rotateLid;
+      const l = layers.find(x => x.id === lid);
+      if (!l || l.locked) return;
+      const cx = rect.left + ((l.x + l.width/2)/100)*rect.width;
+      const cy = rect.top + ((l.y + l.height/2)/100)*rect.height;
+      pushHistory();
+      drag = { type:'rotate', lid, initLayers:JSON.parse(JSON.stringify(layers)), cx, cy, startAngle:Math.atan2(e.clientY-cy, e.clientX-cx), initRot:l.rotation };
+      return;
+    }
+
+    const layerEl = e.target.closest('[data-lid]');
+    if (layerEl) {
+      e.stopPropagation();
+      const lid = layerEl.dataset.lid;
+      const l = layers.find(x => x.id === lid);
+      if (e.shiftKey) {
+        state.selectedIds = state.selectedIds.includes(lid) ? state.selectedIds.filter(x => x !== lid) : [...state.selectedIds, lid];
+        renderAll();
+        return;
+      }
+      if (!state.selectedIds.includes(lid)) {
+        state.selectedIds = [lid];
+        renderAll();
+      }
+      if (l && l.locked && state.selectedIds.length === 1) return;
+      pushHistory();
+      drag = { type:'move', sx:e.clientX, sy:e.clientY, initLayers:JSON.parse(JSON.stringify(layers)), initIds:[...state.selectedIds] };
+      return;
+    }
+
+    // Marquee start on empty canvas
+    const mx = Math.max(0, Math.min(100, ((e.clientX - rect.left)/rect.width)*100));
+    const my = Math.max(0, Math.min(100, ((e.clientY - rect.top)/rect.height)*100));
+    const mBox = document.createElement('div');
+    mBox.className = 'marquee-box';
+    sheetEl.appendChild(mBox);
+    drag = { type:'marquee', mx, my, mBox, shift:e.shiftKey, rect:{x:mx,y:my,width:0,height:0} };
+  });
+
+  window.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    const rect = sheetEl.getBoundingClientRect();
+    const dxPct = ((e.clientX - (drag.sx||0)) / rect.width) * 100;
+    const dyPct = ((e.clientY - (drag.sy||0)) / rect.height) * 100;
+
+    if (drag.type === 'move') {
+      const set = new Set(drag.initIds);
+      const next = drag.initLayers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, x: Math.round((l.x+dxPct)*100)/100, y: Math.round((l.y+dyPct)*100)/100 });
+      syncSystemicAcrossMonths(next);
+      renderStage();
+    } else if (drag.type === 'resize') {
+      const orig = drag.initLayers.find(l => l.id === drag.lid);
+      let { x, y, width, height } = orig;
+      const h = drag.handle;
+      if (h.includes('e')) width = Math.max(2, orig.width + dxPct);
+      if (h.includes('s')) height = Math.max(2, orig.height + dyPct);
+      if (h.includes('w')) { const nw = Math.max(2, orig.width - dxPct); x = orig.x + (orig.width - nw); width = nw; }
+      if (h.includes('n')) { const nh = Math.max(2, orig.height - dyPct); y = orig.y + (orig.height - nh); height = nh; }
+      const next = drag.initLayers.map(l => l.id === drag.lid ? { ...l, x:Math.round(x*100)/100, y:Math.round(y*100)/100, width:Math.round(width*100)/100, height:Math.round(height*100)/100 } : l);
+      syncSystemicAcrossMonths(next);
+      renderStage();
+    } else if (drag.type === 'rotate') {
+      let deg = Math.round(drag.initRot + ((Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.startAngle) * 180) / Math.PI);
+      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+      while (deg > 180) deg -= 360; while (deg < -180) deg += 360;
+      const next = drag.initLayers.map(l => l.id === drag.lid ? { ...l, rotation: deg } : l);
+      syncSystemicAcrossMonths(next);
+      renderStage();
+    } else if (drag.type === 'groupResize') {
+      const orig = drag.initGB;
+      let { x, y, width, height } = orig;
+      const h = drag.handle;
+      if (h.includes('e')) width = Math.max(4, orig.width + dxPct);
+      if (h.includes('s')) height = Math.max(4, orig.height + dyPct);
+      if (h.includes('w')) { const nw = Math.max(4, orig.width - dxPct); x = orig.x + (orig.width - nw); width = nw; }
+      if (h.includes('n')) { const nh = Math.max(4, orig.height - dyPct); y = orig.y + (orig.height - nh); height = nh; }
+      const next = resizeGroup(drag.initLayers, drag.initIds, orig, { x, y, width, height });
+      syncSystemicAcrossMonths(next);
+      renderStage();
+    } else if (drag.type === 'groupRotate') {
+      let deg = ((Math.atan2(e.clientY - drag.cy, e.clientX - drag.cx) - drag.startAngle) * 180) / Math.PI;
+      if (e.shiftKey) deg = Math.round(deg / 15) * 15;
+      const a = state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h);
+      const next = rotateGroup(drag.initLayers, drag.initIds, drag.gCenter, deg, a);
+      syncSystemicAcrossMonths(next);
+      renderStage();
+    } else if (drag.type === 'marquee') {
+      const cx = Math.max(0, Math.min(100, ((e.clientX - rect.left)/rect.width)*100));
+      const cy = Math.max(0, Math.min(100, ((e.clientY - rect.top)/rect.height)*100));
+      const rx = Math.min(drag.mx, cx), ry = Math.min(drag.my, cy);
+      const rw = Math.abs(cx - drag.mx), rh = Math.abs(cy - drag.my);
+      drag.rect = { x:rx, y:ry, width:rw, height:rh };
+      drag.mBox.style.left = rx + '%'; drag.mBox.style.top = ry + '%';
+      drag.mBox.style.width = rw + '%'; drag.mBox.style.height = rh + '%';
+    }
+  });
+
+  window.addEventListener('pointerup', () => {
+    if (!drag) return;
+    const d = drag; drag = null;
+    if (d.type === 'marquee') {
+      d.mBox.remove();
+      if (d.rect.width > 1.2 || d.rect.height > 1.2) {
+        const hits = state.months[state.selectedMonth].layers.filter(l => l.visible && l.x < d.rect.x + d.rect.width && l.x + l.width > d.rect.x && l.y < d.rect.y + d.rect.height && l.y + l.height > d.rect.y).map(l => l.id);
+        state.selectedIds = d.shift ? Array.from(new Set([...state.selectedIds, ...hits])) : hits;
+      } else if (!d.shift) {
+        state.selectedIds = [];
+      }
+    }
+    renderAll();
+  });
+
+  // Double-click calendar cell to edit day note
+  sheetEl.addEventListener('dblclick', (e) => {
+    const cell = e.target.closest('[data-cal-day]');
+    if (!cell || !cell.dataset.calDay) return;
+    const day = Number(cell.dataset.calDay);
+    const key = `${state.year}-${state.selectedMonth}-${day}`;
+    const holidays = getUsHolidays(state.year, state.holidayPreset);
+    const cur = state.dayNotes[key] !== undefined ? state.dayNotes[key] : (holidays[`${state.selectedMonth}-${day}`] || '');
+    const inp = document.createElement('input');
+    inp.type = 'text'; inp.value = cur; inp.className = 'input';
+    inp.style.cssText = 'position:absolute;inset:2px;height:24px;z-index:20;font-size:11px;';
+    cell.appendChild(inp);
+    inp.focus(); inp.select();
+    const save = () => {
+      pushHistory();
+      state.dayNotes[key] = inp.value;
+      renderAll();
+    };
+    inp.onblur = save;
+    inp.onkeydown = (ev) => { if (ev.key === 'Enter') save(); if (ev.key === 'Escape') renderStage(); };
+  });
+
+  // --- Layer Mutation Helpers (Systemic Sync) ---
+  const LOCAL_KEYS = new Set(['color','fillColor','strokeColor','textBgColor','imageUrl']);
+  function updateLayerProp(id, patch) {
+    pushHistory();
+    const keys = Object.keys(patch);
+    const localOnly = (!patch.colorRole || patch.colorRole === 'custom') && keys.every(k => k === 'colorRole' || LOCAL_KEYS.has(k));
+    if (localOnly) {
+      state.months[state.selectedMonth].layers = state.months[state.selectedMonth].layers.map(l => l.id === id ? { ...l, ...patch } : l);
+    } else {
+      const next = state.months[state.selectedMonth].layers.map(l => l.id === id ? { ...l, ...patch } : l);
+      syncSystemicAcrossMonths(next);
+    }
+    renderAll();
+  }
+
+  function deleteLayer(id) {
+    pushHistory();
+    const next = state.months[state.selectedMonth].layers.filter(l => l.id !== id);
+    syncSystemicAcrossMonths(next);
+    state.selectedIds = state.selectedIds.filter(x => x !== id);
+    renderAll();
+  }
+
+  function duplicateLayer(id) {
+    const cur = state.months[state.selectedMonth].layers;
+    const target = cur.find(l => l.id === id);
+    if (!target) return;
+    pushHistory();
+    const maxZ = cur.reduce((m, l) => Math.max(m, l.zIndex), 0);
+    const copy = { ...JSON.parse(JSON.stringify(target)), id: nextId(target.kind), name: target.name + ' (Copy)', x: Math.min(92, target.x + 2.5), y: Math.min(92, target.y + 2.5), zIndex: maxZ + 1, locked: false };
+    syncSystemicAcrossMonths([...cur, copy]);
+    state.selectedIds = [copy.id];
+    renderAll();
+  }
+
+  function reorderLayer(id, dir) {
+    const sorted = [...state.months[state.selectedMonth].layers].sort((a,b) => a.zIndex - b.zIndex);
+    const idx = sorted.findIndex(l => l.id === id);
+    if (idx < 0) return;
+    let t = idx;
+    if (dir === 'up') t = Math.min(sorted.length - 1, idx + 1);
+    if (dir === 'down') t = Math.max(0, idx - 1);
+    if (dir === 'top') t = sorted.length - 1;
+    if (dir === 'bottom') t = 0;
+    if (t === idx) return;
+    pushHistory();
+    const [mv] = sorted.splice(idx, 1);
+    sorted.splice(t, 0, mv);
+    sorted.forEach((l, i) => l.zIndex = i + 1);
+    syncSystemicAcrossMonths(sorted);
+    renderAll();
+  }
+
+  function addLayer(kind, extra) {
+    pushHistory();
+    const m = state.months[state.selectedMonth];
+    const maxZ = m.layers.reduce((acc, l) => Math.max(acc, l.zIndex), 0);
+    const defs = defaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h);
+    let nl = defs.find(d => d.kind === kind);
+    if (nl) {
+      nl = { ...nl, id: nextId(kind), zIndex: maxZ + 1 };
+    } else if (kind === 'text') {
+      nl = { id:nextId('text'), kind:'text', name:'Custom Text', x:15, y:42, width:45, height:12, rotation:0, zIndex:maxZ+1, visible:true, locked:false, opacity:1, colorRole:'ink', color:m.theme.ink, fontFamily:'Chakra Petch', fontWeight:600, fontSizeScale:1, letterSpacing:0.02, lineHeight:1.25, textAlign:'left', textTransform:'none', customText:'Custom Note or Title' };
+    } else if (kind === 'shape') {
+      nl = { id:nextId('shape'), kind:'shape', name:'Shape / Frame', x:20, y:25, width:30, height:20, rotation:0, zIndex:maxZ+1, visible:true, locked:false, opacity:1, colorRole:'accent', color:m.theme.accent, fontFamily:'Chakra Petch', fontWeight:400, fontSizeScale:1, letterSpacing:0, lineHeight:1, textAlign:'center', textTransform:'none', shapeType:'rect', fillColor:m.theme.accent, fillOpacity:0.25, strokeColor:m.theme.ink, strokeWidth:3, cornerRadius:0 };
+    } else if (kind === 'sticker') {
+      const st = STICKERS.find(s => s.id === (extra || STICKERS[0].id)) || STICKERS[0];
+      nl = { id:nextId('sticker'), kind:'sticker', name:`Sticker: ${st.name}`, stickerId:st.id, x:70, y:20, width:16, height:16, rotation:0, zIndex:maxZ+1, visible:true, locked:false, opacity:1, colorRole:'accent', color:m.theme.accent, fontFamily:'Chakra Petch', fontWeight:400, fontSizeScale:1, letterSpacing:0, lineHeight:1, textAlign:'center', textTransform:'none' };
+    } else {
+      nl = { id:nextId('image'), kind:'image', name:'Image Element', x:20, y:20, width:35, height:25, rotation:0, zIndex:maxZ+1, visible:true, locked:false, opacity:1, colorRole:'custom', color:m.theme.ink, fontFamily:'Chakra Petch', fontWeight:400, fontSizeScale:1, letterSpacing:0, lineHeight:1, textAlign:'center', textTransform:'none', imageUrl:extra, imageFit:'cover' };
+    }
+    syncSystemicAcrossMonths([...m.layers, nl]);
+    state.selectedIds = [nl.id];
+    renderAll();
+  }
+
+  function toggleGridShortcut() {
+    const layers = state.months[state.selectedMonth].layers;
+    const g = layers.find(l => l.kind === 'calendarGrid');
+    if (!g) return;
+    pushHistory();
+    syncSystemicAcrossMonths(layers.map(l => l.kind === 'calendarGrid' ? { ...l, visible: !g.visible } : l));
+    renderAll();
+  }
+
+  function toggleLockShortcut() {
+    if (!state.selectedIds.length) return;
+    const layers = state.months[state.selectedMonth].layers;
+    const set = new Set(state.selectedIds);
+    const anyUnlocked = layers.some(l => set.has(l.id) && !l.locked);
+    pushHistory();
+    syncSystemicAcrossMonths(layers.map(l => set.has(l.id) ? { ...l, locked: anyUnlocked } : l));
+    renderAll();
+  }
+
+  function cycleAlignShortcut(axis) {
+    const layers = state.months[state.selectedMonth].layers;
+    const sel = layers.filter(l => state.selectedIds.includes(l.id) && !l.locked);
+    if (!sel.length) return;
+    const eps = 0.6;
+    const first = sel[0];
+    if (axis === 'h') {
+      const cx = (100 - first.width) / 2;
+      const r = 100 - first.width;
+      const mode = Math.abs(first.x - cx) < eps ? 'left' : Math.abs(first.x) < eps ? 'right' : 'centerX';
+      alignSelected(mode);
+      if (Math.abs(first.x - r) < eps) alignSelected('centerX');
+    } else {
+      const cy = (100 - first.height) / 2;
+      const mode = Math.abs(first.y - cy) < eps ? 'top' : Math.abs(first.y) < eps ? 'bottom' : 'centerY';
+      alignSelected(mode);
+    }
+  }
+
+  function alignSelected(mode) {
+    const layers = state.months[state.selectedMonth].layers;
+    const sel = layers.filter(l => state.selectedIds.includes(l.id) && !l.locked);
+    if (!sel.length) return;
+    pushHistory();
+    const useCanvas = state.alignTarget === 'canvas' || sel.length < 2;
+    const b = useCanvas ? { minX:0, maxX:100, minY:0, maxY:100 } : {
+      minX: Math.min(...sel.map(l=>l.x)), maxX: Math.max(...sel.map(l=>l.x+l.width)),
+      minY: Math.min(...sel.map(l=>l.y)), maxY: Math.max(...sel.map(l=>l.y+l.height)),
+    };
+    const cx = (b.minX + b.maxX)/2, cy = (b.minY + b.maxY)/2;
+    const set = new Set(sel.map(l => l.id));
+    const next = layers.map(l => {
+      if (!set.has(l.id)) return l;
+      let nx = l.x, ny = l.y;
+      if (mode==='left') nx = b.minX;
+      if (mode==='centerX') nx = cx - l.width/2;
+      if (mode==='right') nx = b.maxX - l.width;
+      if (mode==='top') ny = b.minY;
+      if (mode==='centerY') ny = cy - l.height/2;
+      if (mode==='bottom') ny = b.maxY - l.height;
+      return { ...l, x:Math.round(nx*100)/100, y:Math.round(ny*100)/100 };
+    });
+    syncSystemicAcrossMonths(next);
+    renderAll();
+  }
+
+  function distributeSelected(axis) {
+    const layers = state.months[state.selectedMonth].layers;
+    const sel = layers.filter(l => state.selectedIds.includes(l.id) && !l.locked);
+    if (sel.length < 3) return;
+    pushHistory();
+    const sorted = [...sel].sort((a,b) => axis==='h' ? a.x - b.x : a.y - b.y);
+    const first = sorted[0], last = sorted[sorted.length - 1];
+    const span = axis==='h' ? (last.x + last.width - first.x) : (last.y + last.height - first.y);
+    const sum = sorted.reduce((s,l) => s + (axis==='h' ? l.width : l.height), 0);
+    const gap = (span - sum) / (sorted.length - 1);
+    const map = new Map();
+    let cur = axis==='h' ? first.x : first.y;
+    for (const item of sorted) {
+      map.set(item.id, Math.round(cur*100)/100);
+      cur += (axis==='h' ? item.width : item.height) + gap;
+    }
+    const next = layers.map(l => !map.has(l.id) ? l : (axis==='h' ? {...l, x:map.get(l.id)} : {...l, y:map.get(l.id)}));
+    syncSystemicAcrossMonths(next);
+    renderAll();
+  }
+
+  function changeAspectRatio(ratio) {
+    pushHistory();
+    state.aspectRatio = { ...ratio };
+    if (state.autoReflow) {
+      state.months.forEach(m => {
+        const tmpl = new Map(defaultLayers(m.theme, ratio.w, ratio.h).map(t => [t.kind, t]));
+        m.layers = m.layers.map(l => {
+          const match = tmpl.get(l.kind);
+          if (match) return { ...l, x:match.x, y:match.y, width:match.width, height:match.height, rotation:0 };
+          return l;
+        });
+      });
+    }
+    renderAll();
+  }
+
+  // --- Sidebars Rendering ---
+  function renderLeftPanel() {
+    const el = document.getElementById('left-panel-body');
+    const m = state.months[state.selectedMonth];
+
+    if (state.leftTab === 'layers') {
+      const ordered = [...m.layers].sort((a,b) => b.zIndex - a.zIndex);
+      const present = new Set(m.layers.map(l => l.kind));
+      const coreOpts = [['monthTitle','Month Title'],['yearLabel','Year Label'],['miniCalendar','Next Month Mini'],['weekdayHeader','Weekday Header'],['calendarGrid','Calendar Grid']].filter(([k]) => !present.has(k));
+
+      el.innerHTML = `
+        <div>
+          <div class="section-title"><span>Add Element</span><span class="mono" style="color:var(--muted);">${m.layers.length} layers</span></div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;">
+            <button type="button" class="btn btn-xs" id="add-text-btn">+ Text</button>
+            <button type="button" class="btn btn-xs" id="add-shape-btn">+ Shape</button>
+            <button type="button" class="btn btn-xs" id="add-img-btn">+ Image</button>
+            <button type="button" class="btn btn-xs" id="add-sticker-btn">+ Sticker</button>
+          </div>
+          ${coreOpts.length ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;">${coreOpts.map(([k,lbl]) => `<button type="button" class="btn btn-xs" data-restore-kind="${k}">+ ${lbl}</button>`).join('')}</div>`:''}
+        </div>
+        <div style="display:flex;flex-direction:column;gap:6px;">
+          ${ordered.map((l, idx) => {
+            const sel = state.selectedIds.includes(l.id);
+            return `<div class="layer-card ${sel?'selected':''}">
+              <div class="layer-card-top">
+                <span class="layer-card-name ${l.visible?'':'hidden-layer'}" data-sel-lid="${l.id}">${escHtml(l.name)}</span>
+                <button type="button" class="btn btn-xs" data-vis-lid="${l.id}">${l.visible?'Hide':'Show'}</button>
+                <button type="button" class="btn btn-xs" data-lock-lid="${l.id}">${l.locked?'Unlock':'Lock'}</button>
+              </div>
+              <div class="layer-card-actions">
+                <div style="display:flex;gap:3px;">
+                  <button type="button" class="btn btn-xs" data-ord="top" data-ord-lid="${l.id}" ${idx===0?'disabled':''}>Top</button>
+                  <button type="button" class="btn btn-xs" data-ord="up" data-ord-lid="${l.id}" ${idx===0?'disabled':''}>Up</button>
+                  <button type="button" class="btn btn-xs" data-ord="down" data-ord-lid="${l.id}" ${idx===ordered.length-1?'disabled':''}>Dn</button>
+                  <button type="button" class="btn btn-xs" data-ord="bottom" data-ord-lid="${l.id}" ${idx===ordered.length-1?'disabled':''}>Bot</button>
+                </div>
+                <div style="display:flex;gap:3px;">
+                  <button type="button" class="btn btn-xs" data-dup-lid="${l.id}">Dup</button>
+                  <button type="button" class="btn btn-xs" data-del-lid="${l.id}" style="color:var(--danger);">Del</button>
+                </div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>
+        <div style="font-size:11px;color:var(--muted);line-height:1.4;border-top:1px solid var(--border);padding-top:10px;">
+          Shortcuts: <span class="mono">G</span> Grid · <span class="mono">L</span> Lock · <span class="mono">H</span> Align H · <span class="mono">V</span> Align V.
+        </div>`;
+
+      el.querySelector('#add-text-btn').onclick = () => addLayer('text');
+      el.querySelector('#add-shape-btn').onclick = () => addLayer('shape');
+      el.querySelector('#add-img-btn').onclick = () => document.getElementById('hidden-layer-img-upload').click();
+      el.querySelector('#add-sticker-btn').onclick = () => {
+        state.leftTab = 'stickers';
+        document.querySelectorAll('[data-left-tab]').forEach(x => x.classList.toggle('active', x.dataset.leftTab === 'stickers'));
+        renderLeftPanel();
+      };
+      el.querySelectorAll('[data-restore-kind]').forEach(b => b.onclick = () => addLayer(b.dataset.restoreKind));
+      el.querySelectorAll('[data-sel-lid]').forEach(b => b.onclick = (e) => {
+        const lid = b.dataset.selLid;
+        if (e.shiftKey) state.selectedIds = state.selectedIds.includes(lid) ? state.selectedIds.filter(x=>x!==lid) : [...state.selectedIds, lid];
+        else state.selectedIds = [lid];
+        renderAll();
+      });
+      el.querySelectorAll('[data-vis-lid]').forEach(b => b.onclick = () => { const l = m.layers.find(x=>x.id===b.dataset.visLid); if (l) updateLayerProp(l.id, { visible: !l.visible }); });
+      el.querySelectorAll('[data-lock-lid]').forEach(b => b.onclick = () => { const l = m.layers.find(x=>x.id===b.dataset.lockLid); if (l) updateLayerProp(l.id, { locked: !l.locked }); });
+      el.querySelectorAll('[data-ord-lid]').forEach(b => b.onclick = () => reorderLayer(b.dataset.ordLid, b.dataset.ord));
+      el.querySelectorAll('[data-dup-lid]').forEach(b => b.onclick = () => duplicateLayer(b.dataset.dupLid));
+      el.querySelectorAll('[data-del-lid]').forEach(b => b.onclick = () => deleteLayer(b.dataset.delLid));
+      return;
+    }
+
+    if (state.leftTab === 'stickers') {
+      el.innerHTML = `
+        <div>
+          <div class="section-title"><span>Special Day Stickers</span><span class="mono" style="color:var(--muted);">Optional</span></div>
+          <p style="font-size:11px;color:var(--muted);margin:0 0 10px 0;">Click any sticker to place an unlimited vector copy onto the calendar.</p>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+            ${STICKERS.map(st => `<button type="button" class="palette-card" data-add-sticker="${st.id}" style="cursor:pointer;text-align:center;display:flex;flex-direction:column;align-items:center;gap:6px;">
+              <img src="${getStickerDataUri(st.id, m.theme.accent)}" width="34" height="34" />
+              <span style="font-size:11px;font-weight:500;">${st.name}</span>
+              <span style="font-size:9px;color:var(--muted);">${st.category}</span>
+            </button>`).join('')}
+          </div>
+        </div>`;
+      el.querySelectorAll('[data-add-sticker]').forEach(b => b.onclick = () => addLayer('sticker', b.dataset.addSticker));
+      return;
+    }
+
+    if (state.leftTab === 'palettes') {
+      const cats = ['All','Retro Vintage','Dark Modern','Botanical','Editorial & Minimal','Original 12 Months'];
+      const filtered = PALETTES.filter(p => state.paletteCat === 'All' || p.category === state.paletteCat);
+      const fields = [['bg','Background'],['title','Title Color'],['ink','Lines & Ink'],['accent','Accent Color']];
+      el.innerHTML = `
+        <div>
+          <div class="section-title"><span>Active Month Colors</span><button type="button" class="btn btn-xs" id="btn-reset-colors">Reset</button></div>
+          <div style="display:flex;flex-direction:column;gap:6px;">
+            ${fields.map(([k,lbl]) => `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 8px;border:1px solid ${armedColorField===k?'var(--accent)':'var(--border)'};border-radius:8px;background:var(--bg-elev);">
+              <span style="font-size:11px;font-weight:500;">${lbl}</span>
+              <div style="display:flex;align-items:center;gap:5px;">
+                <input type="color" data-theme-col="${k}" value="${m.theme[k]}" style="width:24px;height:22px;border:none;background:none;cursor:pointer;padding:0;" />
+                <span class="mono" style="font-size:11px;">${m.theme[k]}</span>
+                <button type="button" class="btn btn-xs" data-arm-dropper="${k}">Pick</button>
+              </div>
+            </div>`).join('')}
+          </div>
+          <button type="button" id="btn-apply-theme-all" class="btn" style="width:100%;margin-top:8px;">Apply These Colors to All 12 Months</button>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:12px;">
+          <div class="section-title"><span>Custom Swatches (${state.customSwatches.length})</span><span style="font-size:10px;color:var(--muted);">Unlimited</span></div>
+          <div style="display:flex;gap:6px;margin-bottom:8px;">
+            <input type="color" id="inp-new-swatch" value="${m.theme.accent}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
+            <button type="button" id="btn-save-swatch" class="btn btn-xs" style="flex:1;">+ Save Color Swatch</button>
+          </div>
+          ${state.customSwatches.length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;">${state.customSwatches.map((hex, idx) => `<button type="button" data-apply-swatch="${hex}" title="Apply ${hex} to ${armedColorField}" style="width:24px;height:24px;border-radius:6px;border:1px solid var(--border);background:${hex};cursor:pointer;"></button><button type="button" data-rm-swatch="${idx}" style="font-size:10px;border:none;background:none;color:var(--muted);cursor:pointer;padding:0 2px;">×</button>`).join('')}</div>`:''}
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:12px;">
+          <div class="section-title"><span>Image Color Eyedropper</span><button type="button" id="btn-upload-ref-img" class="btn btn-xs">Upload Image</button></div>
+          <canvas id="eyedropper-canvas" style="width:100%;border-radius:8px;border:1px solid var(--border);cursor:crosshair;display:${refSampleCanvas?'block':'none'};"></canvas>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:12px;">
+          <div class="section-title"><span>Curated Color Palettes</span></div>
+          <div class="chip-wrap" style="margin-bottom:8px;">
+            ${cats.map(c => `<button type="button" class="chip ${state.paletteCat===c?'active':''}" data-pcat="${c}">${c}</button>`).join('')}
+          </div>
+          <div style="display:flex;flex-direction:column;gap:8px;">
+            ${filtered.map(p => {
+              const s = p.months[state.selectedMonth] || p.months[0];
+              return `<div class="palette-card ${state.activePaletteId===p.id?'active':''}">
+                <div style="font-weight:600;">${p.name}</div>
+                <div style="font-size:11px;color:var(--muted);margin-top:2px;">${p.desc}</div>
+                <div class="swatch-strip"><div style="background:${s.bg};"></div><div style="background:${s.title};"></div><div style="background:${s.ink};"></div><div style="background:${s.accent};"></div></div>
+                <div class="field-grid">
+                  <button type="button" class="btn btn-xs" data-pal-m="${p.id}">This Month</button>
+                  <button type="button" class="btn btn-xs btn-primary" data-pal-all="${p.id}">All 12 Months</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        </div>`;
+
+      el.querySelector('#btn-save-swatch').onclick = () => {
+        const hex = el.querySelector('#inp-new-swatch').value;
+        state.customSwatches.push(hex);
+        renderLeftPanel();
+      };
+      el.querySelectorAll('[data-apply-swatch]').forEach(b => b.onclick = () => { pushHistory(); applyTheme(m, { ...m.theme, [armedColorField]: b.dataset.applySwatch }); renderAll(); });
+      el.querySelectorAll('[data-rm-swatch]').forEach(b => b.onclick = () => { state.customSwatches.splice(Number(b.dataset.rmSwatch), 1); renderLeftPanel(); });
+      el.querySelectorAll('[data-theme-col]').forEach(inp => inp.oninput = () => {
+        applyTheme(m, { ...m.theme, [inp.dataset.themeCol]: inp.value });
+        renderStage();
+      });
+      el.querySelectorAll('[data-arm-dropper]').forEach(b => b.onclick = async () => {
+        armedColorField = b.dataset.armDropper;
+        if (window.EyeDropper) {
+          try { const res = await new window.EyeDropper().open(); pushHistory(); applyTheme(m, {...m.theme,[armedColorField]:res.sRGBHex}); renderAll(); return; } catch {}
+        }
+        document.getElementById('hidden-eyedropper-img').click();
+      });
+      el.querySelector('#btn-upload-ref-img').onclick = () => document.getElementById('hidden-eyedropper-img').click();
+      if (refSampleCanvas) {
+        const cv = el.querySelector('#eyedropper-canvas');
+        cv.width = refSampleCanvas.width; cv.height = refSampleCanvas.height;
+        cv.getContext('2d').drawImage(refSampleCanvas, 0, 0);
+        cv.onpointerdown = (ev) => {
+          const r = cv.getBoundingClientRect();
+          const x = Math.floor(((ev.clientX - r.left) * cv.width) / r.width);
+          const y = Math.floor(((ev.clientY - r.top) * cv.height) / r.height);
+          const px = cv.getContext('2d').getImageData(x, y, 1, 1).data;
+          const hex = '#' + [px[0],px[1],px[2]].map(v => v.toString(16).padStart(2,'0')).join('');
+          pushHistory();
+          applyTheme(m, { ...m.theme, [armedColorField]: hex });
+          renderAll();
+        };
+      }
+      el.querySelector('#btn-apply-theme-all').onclick = () => { pushHistory(); const t = { ...m.theme }; state.months.forEach(mm => applyTheme(mm, t)); renderAll(); };
+      el.querySelector('#btn-reset-colors').onclick = () => { pushHistory(); state.activePaletteId = PALETTES[0].id; state.months.forEach((mm,i) => applyTheme(mm, ORIGINAL_12[i])); renderAll(); };
+      el.querySelectorAll('[data-pcat]').forEach(b => b.onclick = () => { state.paletteCat = b.dataset.pcat; renderLeftPanel(); });
+      el.querySelectorAll('[data-pal-m]').forEach(b => b.onclick = () => { const p = PALETTES.find(x=>x.id===b.dataset.palM); if (!p) return; pushHistory(); state.activePaletteId = p.id; applyTheme(m, p.months[state.selectedMonth]); renderAll(); });
+      el.querySelectorAll('[data-pal-all]').forEach(b => b.onclick = () => { const p = PALETTES.find(x=>x.id===b.dataset.palAll); if (!p) return; pushHistory(); state.activePaletteId = p.id; state.months.forEach((mm,i) => applyTheme(mm, p.months[i])); renderAll(); });
+      return;
+    }
+
+    // Canvas Tab
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, 300);
+    const filteredRatios = RATIOS.filter(r => state.ratioCat === 'All' || getOrientation(r.w, r.h) === state.ratioCat);
+    el.innerHTML = `
+      <div>
+        <div class="section-title"><span>Calendar Settings</span><span class="mono" style="color:var(--muted);">1900–2500</span></div>
+        <div class="field-grid">
+          <div><span class="field-label">Year (1900–2500)</span><input id="inp-year" type="number" class="input mono" value="${state.year}" min="1900" max="2500" /></div>
+          <div><span class="field-label">Month</span><select id="inp-month" class="input">${UI_MONTHS.map((mn,i)=>`<option value="${i}" ${i===state.selectedMonth?'selected':''}>${mn}</option>`).join('')}</select></div>
+          <div style="grid-column:span 2;"><span class="field-label">Calendar Language (20 Native Scripts)</span><select id="inp-lang" class="input">${LANGUAGES.map(l=>`<option value="${l.code}" ${l.code===state.language?'selected':''}>${l.label}</option>`).join('')}</select></div>
+          <div><span class="field-label">Title Format</span><select id="inp-tfmt" class="input"><option value="short" ${state.titleFormat==='short'?'selected':''}>Short</option><option value="full" ${state.titleFormat==='full'?'selected':''}>Full</option></select></div>
+          <div><span class="field-label">Week Starts</span><select id="inp-wstart" class="input"><option value="0" ${state.weekStart===0?'selected':''}>Sunday (US)</option><option value="1" ${state.weekStart===1?'selected':''}>Monday</option></select></div>
+          <div><span class="field-label">Weekday Labels</span><select id="inp-wfmt" class="input"><option value="short" ${state.weekdayFormat==='short'?'selected':''}>3-Letter</option><option value="letter" ${state.weekdayFormat==='letter'?'selected':''}>1-Letter</option><option value="full" ${state.weekdayFormat==='full'?'selected':''}>Full Name</option></select></div>
+          <div><span class="field-label">Holidays</span><select id="inp-hol" class="input"><option value="us" ${state.holidayPreset==='us'?'selected':''}>US Federal</option><option value="none" ${state.holidayPreset==='none'?'selected':''}>None</option></select></div>
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="section-title"><span>Canvas Orientation &amp; Ratio</span><button type="button" id="btn-swap-ratio" class="btn btn-xs">Swap</button></div>
+        <div class="chip-wrap" style="margin-bottom:8px;">
+          ${['All','Portrait','Landscape','Square'].map(oc => `<button type="button" class="chip ${state.ratioCat===oc?'active':''}" data-rcat="${oc}">${oc}</button>`).join('')}
+        </div>
+        <div class="field-grid">
+          ${filteredRatios.map(r => `<button type="button" class="btn btn-xs" data-ratio-id="${r.id}" style="justify-content:space-between;${state.aspectRatio.w===r.w&&state.aspectRatio.h===r.h?'border-color:var(--accent);background:var(--accent-soft);':''}"><span>${r.label}</span><span class="mono" style="color:var(--muted);">${r.w}:${r.h}</span></button>`).join('')}
+        </div>
+        <div class="field-grid" style="margin-top:8px;">
+          <div><span class="field-label">Custom W</span><input id="inp-rw" type="number" step="any" class="input mono" value="${state.aspectRatio.w}" /></div>
+          <div><span class="field-label">Custom H</span><input id="inp-rh" type="number" step="any" class="input mono" value="${state.aspectRatio.h}" /></div>
+        </div>
+        <div class="mono" style="margin-top:8px;padding:8px;border-radius:8px;background:var(--bg-elev);border:1px solid var(--border);font-size:11px;line-height:1.5;">
+          ${getOrientation(state.aspectRatio.w, state.aspectRatio.h)} · Print: ${dims.widthIn}" × ${dims.heightIn}"<br/>300 DPI: ${dims.widthPx.toLocaleString()} × ${dims.heightPx.toLocaleString()} px
+        </div>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="section-title"><span>Background Image</span>${m.bg.imageUrl?`<button type="button" id="btn-rm-bgimg" class="btn btn-xs" style="color:var(--danger);">Remove</button>`:''}</div>
+        <button type="button" id="btn-upload-bgimg" class="btn" style="width:100%;">${m.bg.imageUrl?'Replace Background Image':'Upload Background Image'}</button>
+        ${m.bg.imageUrl ? `<div style="margin-top:8px;display:flex;flex-direction:column;gap:8px;">
+          <div><span class="field-label">Fit Mode</span><select id="inp-bgfit" class="input"><option value="cover" ${m.bg.imageFit==='cover'?'selected':''}>Cover</option><option value="contain" ${m.bg.imageFit==='contain'?'selected':''}>Contain</option><option value="fill" ${m.bg.imageFit==='fill'?'selected':''}>Stretch</option><option value="tile" ${m.bg.imageFit==='tile'?'selected':''}>Pattern Tile</option></select></div>
+          <div><span class="field-label">Image Opacity (${Math.round(m.bg.imageOpacity*100)}%)</span><input id="inp-bgop" type="range" min="0" max="1" step="0.02" value="${m.bg.imageOpacity}" style="width:100%;" /></div>
+          <div><span class="field-label">Scale (${Math.round(m.bg.imageScale*100)}%)</span><input id="inp-bgsc" type="range" min="0.5" max="2.5" step="0.05" value="${m.bg.imageScale}" style="width:100%;" /></div>
+          <div><span class="field-label">Blur (${m.bg.imageBlur})</span><input id="inp-bgbl" type="range" min="0" max="24" step="1" value="${m.bg.imageBlur}" style="width:100%;" /></div>
+          <div><span class="field-label">Overlay Opacity (${Math.round(m.bg.overlayOpacity*100)}%)</span><input id="inp-ovop" type="range" min="0" max="0.85" step="0.02" value="${m.bg.overlayOpacity}" style="width:100%;" /></div>
+        </div>` : ''}
+      </div>`;
+
+    el.querySelector('#inp-year').onchange = (e) => { pushHistory(); state.year = Math.max(MIN_YEAR, Math.min(MAX_YEAR, Math.round(Number(e.target.value)||2027))); renderAll(); };
+    el.querySelector('#inp-month').onchange = (e) => { state.selectedMonth = Number(e.target.value); renderAll(); };
+    el.querySelector('#inp-lang').onchange = (e) => { pushHistory(); state.language = e.target.value; renderAll(); };
+    el.querySelector('#inp-tfmt').onchange = (e) => { pushHistory(); state.titleFormat = e.target.value; renderAll(); };
+    el.querySelector('#inp-wstart').onchange = (e) => { pushHistory(); state.weekStart = Number(e.target.value); renderAll(); };
+    el.querySelector('#inp-wfmt').onchange = (e) => { pushHistory(); state.weekdayFormat = e.target.value; renderAll(); };
+    el.querySelector('#inp-hol').onchange = (e) => { pushHistory(); state.holidayPreset = e.target.value; renderAll(); };
+    el.querySelectorAll('[data-rcat]').forEach(b => b.onclick = () => { state.ratioCat = b.dataset.rcat; renderLeftPanel(); });
+    el.querySelector('#btn-swap-ratio').onclick = () => changeAspectRatio({ id:'custom', label:`${state.aspectRatio.h}:${state.aspectRatio.w}`, w:state.aspectRatio.h, h:state.aspectRatio.w });
+    el.querySelectorAll('[data-ratio-id]').forEach(b => b.onclick = () => changeAspectRatio(RATIOS.find(r=>r.id===b.dataset.ratioId)));
+    el.querySelector('#inp-rw').onchange = (e) => changeAspectRatio({ id:'custom', label:'Custom', w:Math.max(1, Number(e.target.value)||1), h:state.aspectRatio.h });
+    el.querySelector('#inp-rh').onchange = (e) => changeAspectRatio({ id:'custom', label:'Custom', w:state.aspectRatio.w, h:Math.max(1, Number(e.target.value)||1) });
+    el.querySelector('#btn-upload-bgimg').onclick = () => document.getElementById('hidden-bg-upload').click();
+    if (m.bg.imageUrl) {
+      el.querySelector('#btn-rm-bgimg').onclick = () => { pushHistory(); m.bg.imageUrl = ''; renderAll(); };
+      el.querySelector('#inp-bgfit').onchange = (e) => { pushHistory(); m.bg.imageFit = e.target.value; renderAll(); };
+      el.querySelector('#inp-bgop').oninput = (e) => { m.bg.imageOpacity = Number(e.target.value); renderStage(); };
+      el.querySelector('#inp-bgsc').oninput = (e) => { m.bg.imageScale = Number(e.target.value); renderStage(); };
+      el.querySelector('#inp-bgbl').oninput = (e) => { m.bg.imageBlur = Number(e.target.value); renderStage(); };
+      el.querySelector('#inp-ovop').oninput = (e) => { m.bg.overlayOpacity = Number(e.target.value); renderStage(); };
+    }
+  }
+
+  function renderInspector() {
+    const el = document.getElementById('inspector-body');
+    const layers = state.months[state.selectedMonth].layers;
+    const sel = layers.filter(l => state.selectedIds.includes(l.id));
+
+    if (!sel.length) {
+      el.innerHTML = `<div class="section-title"><span>Inspector</span></div><p style="color:var(--muted);line-height:1.5;">Click any layer on the canvas or Layers panel. Hold Shift+Click or drag a marquee box on the canvas to select a group.</p>`;
+      return;
+    }
+
+    if (sel.length >= 2) {
+      const gb = getGroupBounds(sel);
+      const avgOp = Math.round((sel.reduce((a,x)=>a+x.opacity,0)/sel.length)*100);
+      const a = state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h);
+      el.innerHTML = `
+        <div>
+          <div class="section-title"><span>Group Selection (${sel.length} layers)</span></div>
+          <p style="font-size:11px;color:var(--muted);margin:0 0 10px 0;">Move, resize, or rotate selected layers together. Changes sync across all 12 months.</p>
+          <div class="field-grid">
+            <div><span class="field-label">Group X (%)</span><input id="gx" type="number" step="0.5" class="input mono" value="${gb.x.toFixed(1)}" /></div>
+            <div><span class="field-label">Group Y (%)</span><input id="gy" type="number" step="0.5" class="input mono" value="${gb.y.toFixed(1)}" /></div>
+            <div><span class="field-label">Group W (%)</span><input id="gw" type="number" step="0.5" class="input mono" value="${gb.width.toFixed(1)}" /></div>
+            <div><span class="field-label">Group H (%)</span><input id="gh" type="number" step="0.5" class="input mono" value="${gb.height.toFixed(1)}" /></div>
+          </div>
+          <div style="margin-top:10px;">
+            <span class="field-label">Group Opacity (${avgOp}%)</span>
+            <input id="gop" type="range" min="0" max="100" step="1" value="${avgOp}" style="width:100%;" />
+          </div>
+          <div style="margin-top:10px;">
+            <span class="field-label">Rotate Group</span>
+            <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
+              <button type="button" class="btn btn-xs mono" data-grot="-15">-15°</button>
+              <button type="button" class="btn btn-xs mono" data-grot="-5">-5°</button>
+              <button type="button" class="btn btn-xs mono" data-grot="5">+5°</button>
+              <button type="button" class="btn btn-xs mono" data-grot="15">+15°</button>
+            </div>
+          </div>
+        </div>
+        <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:5px;">
+          ${sel.map(l => `<div style="display:flex;justify-content:space-between;padding:6px 8px;border:1px solid var(--border);border-radius:6px;"><span>${escHtml(l.name)}</span><span class="mono" style="color:var(--muted);">${Math.round(l.x)}%, ${Math.round(l.y)}%</span></div>`).join('')}
+        </div>`;
+
+      const applyB = (patch) => {
+        pushHistory();
+        const next = resizeGroup(layers, state.selectedIds, gb, { ...gb, ...patch });
+        syncSystemicAcrossMonths(next);
+        renderAll();
+      };
+      el.querySelector('#gx').onchange = e => applyB({ x: Number(e.target.value) });
+      el.querySelector('#gy').onchange = e => applyB({ y: Number(e.target.value) });
+      el.querySelector('#gw').onchange = e => applyB({ width: Math.max(4, Number(e.target.value)) });
+      el.querySelector('#gh').onchange = e => applyB({ height: Math.max(2, Number(e.target.value)) });
+      el.querySelector('#gop').oninput = e => {
+        const op = Number(e.target.value) / 100;
+        const set = new Set(state.selectedIds);
+        syncSystemicAcrossMonths(layers.map(x => set.has(x.id) ? { ...x, opacity: op } : x));
+        renderStage();
+      };
+      el.querySelectorAll('[data-grot]').forEach(b => b.onclick = () => {
+        pushHistory();
+        const next = rotateGroup(layers, state.selectedIds, { x:gb.x+gb.width/2, y:gb.y+gb.height/2 }, Number(b.dataset.grot), a);
+        syncSystemicAcrossMonths(next);
+        renderAll();
+      });
+      return;
+    }
+
+    const l = sel[0];
+    const hasTypo = ['monthTitle','yearLabel','weekdayHeader','miniCalendar','calendarGrid','text'].includes(l.kind);
+    const opPct = Math.round((l.opacity ?? 1) * 100);
+    el.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:8px;">
+        <div><div style="font-weight:700;">${escHtml(l.name)}</div><div style="font-size:11px;color:var(--muted);">Layer Properties</div></div>
+        <div style="display:flex;gap:4px;">
+          <button type="button" class="btn btn-xs" id="ins-lock">${l.locked?'Unlock':'Lock'}</button>
+          <button type="button" class="btn btn-xs" id="ins-del" style="color:var(--danger);">Del</button>
+        </div>
+      </div>
+      <div>
+        <div class="section-title"><span>Position &amp; Size (%)</span></div>
+        <div class="field-grid">
+          <div><span class="field-label">X</span><input id="ix" type="number" step="0.5" class="input mono" value="${l.x.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Y</span><input id="iy" type="number" step="0.5" class="input mono" value="${l.y.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Width</span><input id="iw" type="number" step="0.5" min="2" class="input mono" value="${l.width.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Height</span><input id="ih" type="number" step="0.5" min="1" class="input mono" value="${l.height.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Rotation (°)</span><input id="irot" type="number" step="1" min="-180" max="180" class="input mono" value="${l.rotation}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Opacity (<span id="iop-val">${opPct}</span>%)</span><input id="iop" type="range" min="0" max="100" step="1" value="${opPct}" style="width:100%;margin-top:6px;" /></div>
+        </div>
+      </div>
+      ${l.kind !== 'image' ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="section-title"><span>Color (This Month)</span></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input type="color" id="icol" value="${l.color}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
+          <input type="text" id="icolhex" class="input mono" value="${l.color}" />
+        </div>
+      </div>` : ''}
+      ${l.kind === 'sticker' ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="section-title"><span>Sticker Graphic</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+          ${STICKERS.map(st => `<button type="button" class="btn btn-xs" data-pick-sticker="${st.id}" style="padding:6px;${l.stickerId===st.id?'border-color:var(--accent);background:var(--accent-soft);':''}"><img src="${getStickerDataUri(st.id, l.color)}" width="24" height="24" /></button>`).join('')}
+        </div>
+      </div>` : ''}
+      ${hasTypo ? `<div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+        <div class="section-title"><span>Typography (Syncs 12 Months)</span></div>
+        <button type="button" id="btn-open-fonts" class="btn" style="justify-content:space-between;font-family:${fontStack(l.fontFamily)};"><span>${l.fontFamily}</span><span style="font-size:10px;color:var(--muted);">78 fonts ▾</span></button>
+        <div class="field-grid">
+          <div><span class="field-label">Scale (${Math.round((l.fontSizeScale||1)*100)}%)</span><input id="ifscale" type="range" min="0.4" max="2.2" step="0.05" value="${l.fontSizeScale||1}" style="width:100%;" /></div>
+          <div><span class="field-label">Tracking (${l.letterSpacing.toFixed(2)}em)</span><input id="ilsp" type="range" min="-0.08" max="0.4" step="0.01" value="${l.letterSpacing}" style="width:100%;" /></div>
+        </div>
+        <div class="field-grid">
+          <div style="display:flex;gap:3px;">
+            ${['left','center','right'].map(a => `<button type="button" class="btn btn-xs ${l.textAlign===a?'btn-primary':''}" data-talign="${a}" style="flex:1;">${a[0].toUpperCase()}</button>`).join('')}
+          </div>
+          <select id="itcase" class="input">
+            <option value="uppercase" ${l.textTransform==='uppercase'?'selected':''}>UPPERCASE</option>
+            <option value="none" ${l.textTransform==='none'?'selected':''}>Normal</option>
+            <option value="lowercase" ${l.textTransform==='lowercase'?'selected':''}>lowercase</option>
+          </select>
+        </div>
+      </div>` : ''}
+      ${(l.kind==='text'||l.kind==='monthTitle'||l.kind==='yearLabel') ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
+        <span class="field-label">Text Content</span>
+        <input id="icust" type="text" class="input" value="${escHtml(l.customText||'')}" placeholder="Custom text..." />
+      </div>` : ''}
+      ${l.kind==='calendarGrid' ? `<div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+        <div class="section-title"><span>Grid Options</span></div>
+        <div class="field-grid">
+          <div><span class="field-label">Line Weight</span><input id="igbw" type="range" min="0" max="6" step="0.2" value="${l.borderWidth??1.4}" style="width:100%;" /></div>
+          <div><span class="field-label">Cell Padding</span><input id="igpad" type="range" min="2" max="24" step="1" value="${l.cellPadding??8}" style="width:100%;" /></div>
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="igmoon" ${l.showMoons!==false?'checked':''}/> Show moon phases</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="igwknd" ${l.weekendTint?'checked':''}/> Highlight weekends</label>
+      </div>` : ''}`;
+
+    el.querySelector('#ins-lock').onclick = () => updateLayerProp(l.id, { locked: !l.locked });
+    el.querySelector('#ins-del').onclick = () => deleteLayer(l.id);
+    el.querySelector('#ix').onchange = e => updateLayerProp(l.id, { x: Number(e.target.value) });
+    el.querySelector('#iy').onchange = e => updateLayerProp(l.id, { y: Number(e.target.value) });
+    el.querySelector('#iw').onchange = e => updateLayerProp(l.id, { width: Math.max(2, Number(e.target.value)) });
+    el.querySelector('#ih').onchange = e => updateLayerProp(l.id, { height: Math.max(1, Number(e.target.value)) });
+    el.querySelector('#irot').onchange = e => updateLayerProp(l.id, { rotation: Number(e.target.value)||0 });
+    el.querySelector('#iop').oninput = e => {
+      const pct = Number(e.target.value);
+      l.opacity = pct / 100;
+      const lbl = el.querySelector('#iop-val');
+      if (lbl) lbl.textContent = String(pct);
+      syncSystemicAcrossMonths(layers);
+      renderStage();
+    };
+    el.querySelectorAll('[data-pick-sticker]').forEach(b => b.onclick = () => {
+      const st = STICKERS.find(x => x.id === b.dataset.pickSticker);
+      if (st) updateLayerProp(l.id, { stickerId: st.id, name: `Sticker: ${st.name}` });
+    });
+
+    if (l.kind !== 'image') {
+      el.querySelector('#icol').oninput = e => { l.colorRole='custom'; l.color=e.target.value; renderStage(); };
+      el.querySelector('#icolhex').onchange = e => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) updateLayerProp(l.id, { colorRole:'custom', color:e.target.value.toLowerCase() }); };
+    }
+    if (hasTypo) {
+      el.querySelector('#btn-open-fonts').onclick = (e) => openFontPopover(e.currentTarget, l.id);
+      el.querySelector('#ifscale').oninput = e => { l.fontSizeScale = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
+      el.querySelector('#ilsp').oninput = e => { l.letterSpacing = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
+      el.querySelectorAll('[data-talign]').forEach(b => b.onclick = () => updateLayerProp(l.id, { textAlign: b.dataset.talign }));
+      el.querySelector('#itcase').onchange = e => updateLayerProp(l.id, { textTransform: e.target.value });
+    }
+    const cust = el.querySelector('#icust');
+    if (cust) cust.oninput = e => { l.customText = e.target.value; syncSystemicAcrossMonths(layers); renderStage(); };
+    if (l.kind === 'calendarGrid') {
+      el.querySelector('#igbw').oninput = e => { l.borderWidth = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
+      el.querySelector('#igpad').oninput = e => { l.cellPadding = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
+      el.querySelector('#igmoon').onchange = e => updateLayerProp(l.id, { showMoons: e.target.checked });
+      el.querySelector('#igwknd').onchange = e => updateLayerProp(l.id, { weekendTint: e.target.checked });
+    }
+  }
+
+  // --- Font Picker Popover ---
+  let fontTargetLayerId = null;
+  let fontCat = 'All';
+  function openFontPopover(btn, lid) {
+    fontTargetLayerId = lid;
+    const pop = document.getElementById('font-popover');
+    const r = btn.getBoundingClientRect();
+    const w = Math.max(r.width, 280);
+    const left = Math.max(8, Math.min(r.right - w, window.innerWidth - w - 8));
+    const below = window.innerHeight - r.bottom - 12;
+    const h = Math.min(400, Math.max(220, below >= 260 ? below : r.top - 12));
+    pop.style.width = w + 'px';
+    pop.style.maxHeight = h + 'px';
+    pop.style.left = left + 'px';
+    pop.style.top = (below >= 260 ? r.bottom + 6 : Math.max(8, r.top - h - 6)) + 'px';
+    pop.classList.add('open');
+    FONTS.forEach(f => ensureFont(f.family));
+    renderFontList();
+    document.getElementById('font-search-input').focus();
+  }
+  function renderFontList() {
+    const q = (document.getElementById('font-search-input').value || '').trim().toLowerCase();
+    document.getElementById('font-cat-chips').innerHTML = FONT_CATS.map(c => `<button type="button" class="chip ${fontCat===c?'active':''}" data-fc="${c}">${c}</button>`).join('');
+    document.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { fontCat = b.dataset.fc; renderFontList(); });
+    const list = FONTS.filter(f => (fontCat==='All' || f.category===fontCat) && (!q || f.family.toLowerCase().includes(q)));
+    const curFont = state.months[state.selectedMonth].layers.find(l => l.id === fontTargetLayerId)?.fontFamily;
+    document.getElementById('font-list').innerHTML = list.map(f => `<button type="button" class="font-item ${f.family===curFont?'active':''}" data-pick-font="${f.family}">
+      <span style="font-size:10px;color:var(--muted);">${f.family} · ${f.category}</span>
+      <span style="font-size:16px;font-family:'${f.family}',sans-serif;">JANUARY · 2027</span>
+    </button>`).join('');
+    document.querySelectorAll('[data-pick-font]').forEach(b => b.onclick = () => {
+      if (fontTargetLayerId) updateLayerProp(fontTargetLayerId, { fontFamily: b.dataset.pickFont });
+      document.getElementById('font-popover').classList.remove('open');
+    });
+  }
+  document.getElementById('font-search-input').oninput = renderFontList;
+  window.addEventListener('mousedown', (e) => {
+    const pop = document.getElementById('font-popover');
+    if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('#btn-open-fonts')) {
+      pop.classList.remove('open');
+    }
+  });
+
+  // --- 12-Month Overview ---
+  function renderOverview() {
+    const ov = document.getElementById('overview-workspace');
+    const a = `${state.aspectRatio.w} / ${state.aspectRatio.h}`;
+    ov.innerHTML = `<div style="max-width:1280px;margin:0 auto 14px auto;display:flex;justify-content:space-between;align-items:center;" class="no-print">
+      <div><h2 style="margin:0;font-size:15px;">${state.year} — 12-Month Print Overview</h2><span style="color:var(--muted);font-size:12px;">Click any month to edit it in the studio.</span></div>
+    </div>
+    <div class="overview-cards">
+      ${state.months.map((m, idx) => {
+        const sorted = [...m.layers].filter(l=>l.visible).sort((x,y)=>x.zIndex-y.zIndex);
+        return `<div>
+          <div class="mini-card-sheet" data-ov-month="${idx}" style="aspect-ratio:${a};background:${m.bg.color||m.theme.bg};">
+            ${m.bg.imageUrl?`<img src="${m.bg.imageUrl}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:${m.bg.imageOpacity};"/>`:''}
+            ${sorted.map(l => `<div style="position:absolute;left:${l.x}%;top:${l.y}%;width:${l.width}%;height:${l.height}%;opacity:${l.opacity};z-index:${l.zIndex};pointer-events:none;${l.rotation?`transform:rotate(${l.rotation}deg);`:''}">${buildLayerInnerHtml(l, idx, 240, 240 / (state.aspectRatio.w / state.aspectRatio.h))}</div>`).join('')}
+            <div class="brand-footer" style="font-size:5px;color:${m.theme.ink};">${BRAND_FOOTER}</div>
+          </div>
+          <div style="display:flex;justify-content:space-between;padding:6px 2px;" class="no-print">
+            <span style="font-weight:600;">${UI_MONTHS[idx]}</span>
+            <button type="button" class="btn btn-xs" data-ov-edit="${idx}">Edit</button>
+          </div>
+        </div>`;
+      }).join('')}
+    </div>`;
+    ov.querySelectorAll('[data-ov-month],[data-ov-edit]').forEach(el => {
+      el.onclick = () => {
+        state.selectedMonth = Number(el.dataset.ovMonth ?? el.dataset.ovEdit);
+        state.viewMode = 'editor';
+        renderAll();
+      };
+    });
+    ov.querySelectorAll('.mini-card-sheet').forEach(card => applyTitleAutoFit(card));
+  }
+
+  // --- Export Engines (PNG with 300 DPI pHYs, Self-Contained PDF, Vector SVG) ---
+  const CRC_TAB = new Uint32Array(256);
+  for (let n=0;n<256;n++){ let c=n; for(let k=0;k<8;k++) c=(c&1)?(0xedb88320^(c>>>1)):(c>>>1); CRC_TAB[n]=c>>>0; }
+  function crc32(buf) { let c=0xffffffff; for(let i=0;i<buf.length;i++) c=CRC_TAB[(c^buf[i])&0xff]^(c>>>8); return (c^0xffffffff)>>>0; }
+  function makeChunk(type, data) {
+    const out = new Uint8Array(12 + data.length), dv = new DataView(out.buffer);
+    dv.setUint32(0, data.length, false);
+    for (let i=0;i<4;i++) out[4+i] = type.charCodeAt(i);
+    out.set(data, 8);
+    dv.setUint32(8+data.length, crc32(out.subarray(4, 8+data.length)), false);
+    return out;
+  }
+  function injectPngPhys(pngBytes, dpi) {
+    const ppm = Math.round(dpi / 0.0254);
+    const d = new Uint8Array(9), dv = new DataView(d.buffer);
+    dv.setUint32(0, ppm, false); dv.setUint32(4, ppm, false); d[8] = 1;
+    const chunk = makeChunk('pHYs', d);
+    const out = new Uint8Array(pngBytes.length + chunk.length);
+    out.set(pngBytes.subarray(0, 33), 0);
+    out.set(chunk, 33);
+    out.set(pngBytes.subarray(33), 33 + chunk.length);
+    return out;
+  }
+
+  async function renderMonthToCanvas(monthIdx, targetW, targetH) {
+    const cv = document.createElement('canvas');
+    cv.width = targetW; cv.height = targetH;
+    const ctx = cv.getContext('2d');
+    const m = state.months[monthIdx];
+    const shortest = Math.min(targetW, targetH);
+
+    ctx.fillStyle = m.bg.color || m.theme.bg;
+    ctx.fillRect(0, 0, targetW, targetH);
+
+    if (m.bg.imageUrl) {
+      const img = await loadImg(m.bg.imageUrl);
+      if (img) {
+        ctx.save();
+        ctx.globalAlpha = m.bg.imageOpacity;
+        ctx.drawImage(img, 0, 0, targetW, targetH);
+        ctx.restore();
+      }
+    }
+    if (m.bg.overlayOpacity > 0) {
+      ctx.save(); ctx.globalAlpha = m.bg.overlayOpacity; ctx.fillStyle = m.bg.overlayColor; ctx.fillRect(0,0,targetW,targetH); ctx.restore();
+    }
+
+    const sorted = [...m.layers].filter(l=>l.visible).sort((a,b)=>a.zIndex-b.zIndex);
+    const holidays = getUsHolidays(state.year, state.holidayPreset);
+
+    for (const l of sorted) {
+      const lx = (l.x/100)*targetW, ly = (l.y/100)*targetH, lw = (l.width/100)*targetW, lh = (l.height/100)*targetH;
+      const ff = fontStack(l.fontFamily);
+      ctx.save();
+      ctx.globalAlpha = l.opacity;
+      if (l.rotation) {
+        ctx.translate(lx + lw/2, ly + lh/2);
+        ctx.rotate((l.rotation * Math.PI)/180);
+        ctx.translate(-(lx + lw/2), -(ly + lh/2));
+      }
+      if (l.kind === 'monthTitle') {
+        const raw = l.customText?.trim() ? l.customText : getMonthTitleText(state.language, monthIdx, state.titleFormat);
+        const txt = formatCase(raw, l.textTransform);
+        const fs = lh * 0.92 * (l.fontSizeScale || 1);
+        ctx.font = `${l.fontWeight||400} ${fs}px ${ff}`;
+        ctx.fillStyle = l.color; ctx.textBaseline = 'top';
+        const mw = Math.max(1, ctx.measureText(txt).width);
+        const sx = l.autoFitWidth !== false ? Math.min(1, lw / mw) : 1;
+        ctx.save();
+        ctx.translate(l.textAlign==='center'?lx+lw/2:l.textAlign==='right'?lx+lw:lx, ly);
+        ctx.scale(sx, 1);
+        ctx.textAlign = l.textAlign || 'left';
+        ctx.fillText(txt, 0, 0);
+        ctx.restore();
+      } else if (l.kind === 'yearLabel') {
+        const txt = formatCase(l.customText?.trim() || String(state.year), l.textTransform);
+        const fs = Math.min(lh*0.86, lw*0.28)*(l.fontSizeScale||1);
+        ctx.font = `${l.fontWeight||700} ${fs}px ${ff}`;
+        ctx.fillStyle = l.color; ctx.textBaseline = 'middle'; ctx.textAlign = l.textAlign || 'left';
+        ctx.fillText(txt, l.textAlign==='center'?lx+lw/2:l.textAlign==='right'?lx+lw:lx, ly + lh/2);
+      } else if (l.kind === 'weekdayHeader') {
+        const arr = getLangWeekdays(state.language, state.weekdayFormat, state.weekStart);
+        const colW = lw/7, fs = Math.min(lh*0.72, colW*0.32)*(l.fontSizeScale||1);
+        ctx.font = `${l.fontWeight||400} ${fs}px ${ff}`;
+        ctx.fillStyle = l.color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        for (let i=0;i<7;i++) ctx.fillText(formatCase(arr[i], l.textTransform), lx + colW*(i+0.5), ly+lh/2);
+      } else if (l.kind === 'miniCalendar') {
+        const off = l.miniMonthOffset ?? 1, tot = monthIdx + off;
+        const mm = ((tot%12)+12)%12, my = state.year + Math.floor(tot/12);
+        const dim = getDaysInMonth(my, mm), first = getFirstOffset(my, mm, state.weekStart), rows = Math.ceil((first+dim)/7);
+        const showH = l.showMiniHeader !== false, headerH = showH ? lh*0.16 : 0, bodyY = ly+headerH, colW = lw/7, rowH = (lh-headerH)/(1+rows);
+        const fs = Math.min(colW*0.42, rowH*0.54)*(l.fontSizeScale||1);
+        const wk = getLangWeekdays(state.language, 'short', state.weekStart);
+        ctx.fillStyle = l.color;
+        if (showH) { ctx.font = `700 ${fs*1.15}px ${ff}`; ctx.textAlign='left'; ctx.textBaseline='top'; ctx.fillText(`${getMonthTitleText(state.language, mm, 'short')} ${my}`, lx, ly); }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.font = `700 ${fs*0.92}px ${ff}`;
+        for (let c=0;c<7;c++) ctx.fillText(wk[c], lx+colW*(c+0.5), bodyY+rowH*0.5);
+        ctx.font = `${l.fontWeight||600} ${fs}px ${ff}`;
+        for (let d=1;d<=dim;d++) { const idx=first+d-1, r=Math.floor(idx/7)+1, c=idx%7; ctx.fillText(String(d), lx+colW*(c+0.5), bodyY+rowH*(r+0.5)); }
+      } else if (l.kind === 'calendarGrid') {
+        const dim = getDaysInMonth(state.year, monthIdx), first = getFirstOffset(state.year, monthIdx, state.weekStart), rows = getRowCount(state.year, monthIdx, state.weekStart);
+        const colW = lw/7, rowH = lh/rows, sw = ((l.borderWidth??1.4)/1000)*targetW, pad = ((l.cellPadding??8)/1000)*shortest;
+        const dayFs = Math.min(colW,rowH)*0.19*(l.dayNumberSize??1)*(l.fontSizeScale||1);
+        const noteFs = Math.min(colW,rowH)*0.125*(l.noteTextSize??1)*(l.fontSizeScale||1);
+        for (let i=0;i<rows*7;i++) {
+          const col=i%7, row=Math.floor(i/7), cx=lx+col*colW, cy=ly+row*rowH, d=i-first+1;
+          const jsDay = (state.weekStart+col)%7;
+          if (l.weekendTint && (jsDay===0||jsDay===6)) { ctx.save(); ctx.globalAlpha*=0.1; ctx.fillStyle=l.color; ctx.fillRect(cx,cy,colW,rowH); ctx.restore(); }
+          if (sw > 0) { ctx.strokeStyle=l.color; ctx.lineWidth=sw; ctx.strokeRect(cx,cy,colW,rowH); }
+          if (d<1||d>dim) continue;
+          ctx.fillStyle=l.color; ctx.textAlign='left'; ctx.textBaseline='top';
+          ctx.font = `700 ${dayFs}px ${ff}`;
+          ctx.fillText(String(d), cx+pad, cy+pad);
+          if (l.showMoons !== false) {
+            const moon = getMoonPhase(state.year, monthIdx, d);
+            if (moon >= 0) {
+              const r = dayFs*0.38, mx = cx+pad+ctx.measureText(String(d)).width+r*1.9, my = cy+pad+dayFs*0.48;
+              ctx.beginPath(); ctx.arc(mx,my,r,0,Math.PI*2); ctx.lineWidth=Math.max(1,r*0.22); ctx.strokeStyle=l.color;
+              if (moon===0) ctx.fill(); else ctx.stroke();
+              if (moon===1||moon===3) { ctx.beginPath(); ctx.arc(mx,my,r,moon===1?Math.PI*0.5:-Math.PI*0.5,moon===1?Math.PI*1.5:Math.PI*0.5); ctx.closePath(); ctx.fill(); }
+            }
+          }
+          const nk=`${state.year}-${monthIdx}-${d}`, rawN = state.dayNotes[nk]!==undefined?state.dayNotes[nk]:(holidays[`${monthIdx}-${d}`]||'');
+          if (rawN) {
+            ctx.font = `600 ${noteFs}px ${ff}`;
+            ctx.fillText(formatCase(rawN, l.textTransform), cx+pad, cy+pad+dayFs*1.25, colW - pad*2);
+          }
+        }
+      } else if (l.kind === 'text') {
+        const fs = shortest*0.032*(l.fontSizeScale||1), pad = ((l.textPadding??8)/1000)*shortest;
+        ctx.font = `${l.fontWeight||600} ${fs}px ${ff}`; ctx.fillStyle=l.color; ctx.textBaseline='top'; ctx.textAlign=l.textAlign||'left';
+        ctx.fillText(formatCase(l.customText||'Custom Text', l.textTransform), l.textAlign==='center'?lx+lw/2:l.textAlign==='right'?lx+lw-pad:lx+pad, ly+pad, lw-pad*2);
+      } else if (l.kind === 'shape') {
+        const st=l.shapeType||'rect', sw=((l.strokeWidth??2)/1000)*shortest;
+        ctx.fillStyle=l.fillColor||l.color; ctx.strokeStyle=l.strokeColor||l.color; ctx.lineWidth=sw;
+        if (st==='line') { ctx.beginPath(); ctx.moveTo(lx,ly+lh/2); ctx.lineTo(lx+lw,ly+lh/2); ctx.stroke(); }
+        else if (st==='circle') { ctx.beginPath(); ctx.ellipse(lx+lw/2,ly+lh/2,lw/2,lh/2,0,0,Math.PI*2); ctx.fill(); if(sw>0)ctx.stroke(); }
+        else { ctx.fillRect(lx,ly,lw,lh); if(sw>0)ctx.strokeRect(lx,ly,lw,lh); }
+      } else if (l.kind === 'image' && l.imageUrl) {
+        const img = await loadImg(l.imageUrl);
+        if (img) ctx.drawImage(img, lx, ly, lw, lh);
+      } else if (l.kind === 'sticker') {
+        const img = await loadImg(getStickerDataUri(l.stickerId || STICKERS[0].id, l.color));
+        if (img) {
+          const s = Math.min(lw, lh);
+          ctx.drawImage(img, lx + (lw - s)/2, ly + (lh - s)/2, s, s);
+        }
+      }
+      ctx.restore();
+    }
+
+    // Fixed uneditable brand footer
+    const fSize = Math.max(10, shortest * 0.0155);
+    ctx.save();
+    ctx.globalAlpha = 0.72;
+    ctx.fillStyle = m.theme.ink;
+    ctx.font = `600 ${fSize}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(BRAND_FOOTER, targetW / 2, targetH * 0.976);
+    ctx.restore();
+    return cv;
+  }
+
+  function loadImg(src) {
+    return new Promise(res => { const i = new Image(); i.crossOrigin='anonymous'; i.onload=()=>res(i); i.onerror=()=>res(null); i.src=src; });
+  }
+
+  function buildPdfFromJpegs(pages, wIn, hIn) {
+    // Pure-JS PDF 1.4 writer with exact physical inch MediaBox (72 pt/in)
+    const wPt = (wIn * 72).toFixed(2), hPt = (hIn * 72).toFixed(2);
+    const enc = new TextEncoder();
+    const parts = [];
+    const offsets = [0];
+    let len = 0;
+    const pushStr = s => { const b = enc.encode(s); parts.push(b); len += b.length; };
+    const pushBytes = b => { parts.push(b); len += b.length; };
+    const startObj = id => { offsets[id] = len; pushStr(`${id} 0 obj\n`); };
+
+    pushStr('%PDF-1.4\n');
+    const pageIds = [];
+    let nextIdObj = 3;
+    const pageObjs = pages.map((pg, idx) => {
+      const imgId = nextIdObj++, contId = nextIdObj++, pageId = nextIdObj++;
+      pageIds.push(pageId);
+      return { pg, imgId, contId, pageId };
+    });
+
+    startObj(1); pushStr('<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+    startObj(2); pushStr(`<< /Type /Pages /Kids [${pageIds.map(id=>`${id} 0 R`).join(' ')}] /Count ${pageIds.length} >>\nendobj\n`);
+
+    for (const po of pageObjs) {
+      startObj(po.imgId);
+      pushStr(`<< /Type /XObject /Subtype /Image /Width ${po.pg.w} /Height ${po.pg.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${po.pg.jpeg.length} >>\nstream\n`);
+      pushBytes(po.pg.jpeg);
+      pushStr('\nendstream\nendobj\n');
+
+      const streamStr = `q ${wPt} 0 0 ${hPt} 0 0 cm /Im0 Do Q`;
+      startObj(po.contId);
+      pushStr(`<< /Length ${streamStr.length} >>\nstream\n${streamStr}\nendstream\nendobj\n`);
+
+      startObj(po.pageId);
+      pushStr(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${wPt} ${hPt}] /Resources << /XObject << /Im0 ${po.imgId} 0 R >> >> /Contents ${po.contId} 0 R >>\nendobj\n`);
+    }
+
+    const xrefPos = len;
+    pushStr(`xref\n0 ${nextIdObj}\n0000000000 65535 f \n`);
+    for (let i=1;i<nextIdObj;i++) pushStr(String(offsets[i]).padStart(10,'0') + ' 00000 n \n');
+    pushStr(`trailer\n<< /Size ${nextIdObj} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`);
+    return new Blob(parts, { type: 'application/pdf' });
+  }
+
+  function buildMonthSvg(monthIdx) {
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, 300);
+    const W = dims.widthPx, H = dims.heightPx, shortest = Math.min(W, H);
+    const m = state.months[monthIdx];
+    const esc = s => String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    const out = [`<rect x="0" y="0" width="${W}" height="${H}" fill="${esc(m.bg.color||m.theme.bg)}" />`];
+    const sorted = [...m.layers].filter(l=>l.visible).sort((a,b)=>a.zIndex-b.zIndex);
+    const holidays = getUsHolidays(state.year, state.holidayPreset);
+
+    for (const l of sorted) {
+      const lx=(l.x/100)*W, ly=(l.y/100)*H, lw=(l.width/100)*W, lh=(l.height/100)*H;
+      const ff = fontStack(l.fontFamily);
+      const tr = l.rotation ? ` transform="rotate(${l.rotation} ${(lx+lw/2).toFixed(1)} ${(ly+lh/2).toFixed(1)})"` : '';
+      let inner = '';
+      if (l.kind === 'monthTitle') {
+        const txt = formatCase(l.customText?.trim() || getMonthTitleText(state.language, monthIdx, state.titleFormat), l.textTransform);
+        const fs = lh*0.92*(l.fontSizeScale||1);
+        inner = `<text x="${lx.toFixed(1)}" y="${(ly+fs*0.85).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="${l.fontWeight||400}" fill="${esc(l.color)}">${esc(txt)}</text>`;
+      } else if (l.kind === 'yearLabel') {
+        const txt = formatCase(l.customText?.trim() || String(state.year), l.textTransform);
+        const fs = Math.min(lh*0.86, lw*0.28)*(l.fontSizeScale||1);
+        const ax = l.textAlign==='center'?lx+lw/2:l.textAlign==='right'?lx+lw:lx;
+        const anc = l.textAlign==='center'?'middle':l.textAlign==='right'?'end':'start';
+        inner = `<text x="${ax.toFixed(1)}" y="${(ly+lh/2+fs*0.35).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="700" fill="${esc(l.color)}" text-anchor="${anc}">${esc(txt)}</text>`;
+      } else if (l.kind === 'weekdayHeader') {
+        const arr = getLangWeekdays(state.language, state.weekdayFormat, state.weekStart);
+        const colW=lw/7, fs=Math.min(lh*0.72,colW*0.32)*(l.fontSizeScale||1);
+        for (let i=0;i<7;i++) inner += `<text x="${(lx+colW*(i+0.5)).toFixed(1)}" y="${(ly+lh/2+fs*0.35).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" fill="${esc(l.color)}" text-anchor="middle">${esc(formatCase(arr[i], l.textTransform))}</text>`;
+      } else if (l.kind === 'calendarGrid') {
+        const dim=getDaysInMonth(state.year,monthIdx), first=getFirstOffset(state.year,monthIdx,state.weekStart), rows=getRowCount(state.year,monthIdx,state.weekStart);
+        const colW=lw/7, rowH=lh/rows, sw=((l.borderWidth??1.4)/1000)*W, pad=((l.cellPadding??8)/1000)*shortest;
+        const dayFs=Math.min(colW,rowH)*0.19*(l.dayNumberSize??1)*(l.fontSizeScale||1), noteFs=Math.min(colW,rowH)*0.125*(l.noteTextSize??1)*(l.fontSizeScale||1);
+        for (let i=0;i<rows*7;i++) {
+          const col=i%7, row=Math.floor(i/7), cx=lx+col*colW, cy=ly+row*rowH, d=i-first+1;
+          if (sw>0) inner += `<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${colW.toFixed(1)}" height="${rowH.toFixed(1)}" fill="none" stroke="${esc(l.color)}" stroke-width="${sw.toFixed(2)}" />`;
+          if (d>=1&&d<=dim) {
+            inner += `<text x="${(cx+pad).toFixed(1)}" y="${(cy+pad+dayFs*0.85).toFixed(1)}" font-family="${esc(ff)}" font-size="${dayFs.toFixed(1)}" font-weight="700" fill="${esc(l.color)}">${d}</text>`;
+            const nk=`${state.year}-${monthIdx}-${d}`, rawN=state.dayNotes[nk]!==undefined?state.dayNotes[nk]:(holidays[`${monthIdx}-${d}`]||'');
+            if (rawN) inner += `<text x="${(cx+pad).toFixed(1)}" y="${(cy+pad+dayFs*1.3+noteFs*0.85).toFixed(1)}" font-family="${esc(ff)}" font-size="${noteFs.toFixed(1)}" font-weight="600" fill="${esc(l.color)}">${esc(formatCase(rawN,l.textTransform))}</text>`;
+          }
+        }
+      } else if (l.kind === 'text') {
+        const fs=shortest*0.032*(l.fontSizeScale||1);
+        inner = `<text x="${lx.toFixed(1)}" y="${(ly+fs).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" fill="${esc(l.color)}">${esc(l.customText||'Custom Text')}</text>`;
+      } else if (l.kind === 'sticker') {
+        const st = STICKERS.find(s => s.id === (l.stickerId || STICKERS[0].id)) || STICKERS[0];
+        const s = Math.min(lw, lh);
+        inner = `<svg x="${(lx+(lw-s)/2).toFixed(1)}" y="${(ly+(lh-s)/2).toFixed(1)}" width="${s.toFixed(1)}" height="${s.toFixed(1)}" viewBox="0 0 64 64" color="${esc(l.color)}">${st.paths}</svg>`;
+      }
+      out.push(`<g opacity="${l.opacity}"${tr}>${inner}</g>`);
+    }
+
+    const fSize = Math.max(10, shortest * 0.0155);
+    out.push(`<text x="${(W/2).toFixed(1)}" y="${(H*0.978).toFixed(1)}" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="${fSize.toFixed(1)}" font-weight="600" letter-spacing="0.14em" fill="${esc(m.theme.ink)}" opacity="0.72" text-anchor="middle">${BRAND_FOOTER}</text>`);
+    return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${dims.widthIn}in" height="${dims.heightIn}in" viewBox="0 0 ${W} ${H}">${out.join('\n')}</svg>`;
+  }
+
+  async function runExport() {
+    const scope = document.getElementById('export-scope').value;
+    const dpi = Number(document.getElementById('export-dpi').value);
+    const status = document.getElementById('export-status');
+    status.textContent = 'Generating print file...';
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
+    const indices = scope === 'all' ? Array.from({length:12},(_,i)=>i) : [state.selectedMonth];
+
+    if (exportFmt === 'svg') {
+      for (const mIdx of indices) {
+        const svg = buildMonthSvg(mIdx);
+        downloadBlob(new Blob([svg], { type:'image/svg+xml' }), `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in.svg`);
+      }
+      status.textContent = 'SVG exported.';
+      return;
+    }
+
+    if (exportFmt === 'png') {
+      const safeScale = Math.min(1, 8192 / Math.max(dims.widthPx, dims.heightPx));
+      const rw = Math.round(dims.widthPx * safeScale), rh = Math.round(dims.heightPx * safeScale);
+      for (const mIdx of indices) {
+        const cv = await renderMonthToCanvas(mIdx, rw, rh);
+        const rawBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
+        const bytes = new Uint8Array(await rawBlob.arrayBuffer());
+        const withDpi = injectPngPhys(bytes, dpi);
+        downloadBlob(new Blob([withDpi], { type:'image/png' }), `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in-${dpi}dpi.png`);
+      }
+      status.textContent = `PNG exported (${dims.widthIn}" × ${dims.heightIn}" @ ${dpi} DPI metadata).`;
+      return;
+    }
+
+    if (exportFmt === 'pdf') {
+      const safeScale = Math.min(1, 4800 / Math.max(dims.widthPx, dims.heightPx));
+      const rw = Math.round(dims.widthPx * safeScale), rh = Math.round(dims.heightPx * safeScale);
+      const pages = [];
+      for (const mIdx of indices) {
+        const cv = await renderMonthToCanvas(mIdx, rw, rh);
+        const dataUrl = cv.toDataURL('image/jpeg', 0.92);
+        const bin = atob(dataUrl.split(',')[1]);
+        const jpeg = new Uint8Array(bin.length);
+        for (let i=0;i<bin.length;i++) jpeg[i] = bin.charCodeAt(i);
+        pages.push({ w: rw, h: rh, jpeg });
+      }
+      const pdfBlob = buildPdfFromJpegs(pages, dims.widthIn, dims.heightIn);
+      downloadBlob(pdfBlob, `podsypro-${state.year}-${scope==='all'?'12-months':UI_MONTHS[state.selectedMonth].toLowerCase()}-40in.pdf`);
+      status.textContent = `PDF exported (${dims.widthIn}" × ${dims.heightIn}").`;
+    }
+  }
+
+  function downloadBlob(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a'); a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }
+
+  // --- Wire Static UI Controls ---
+  function renderAll() {
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, 300);
+    document.getElementById('spec-summary').textContent = `${state.year} · ${UI_MONTHS[state.selectedMonth]} · ${dims.widthIn}" × ${dims.heightIn}" · 300 DPI`;
+    document.getElementById('active-month-label').textContent = `${UI_MONTHS[state.selectedMonth]} ${state.year}`;
+    document.getElementById('btn-undo').disabled = history.length === 0;
+    document.getElementById('btn-redo').disabled = redoStack.length === 0;
+    const mCur = state.months[state.selectedMonth];
+    const gridOn = mCur.layers.some(l => l.kind === 'calendarGrid' && l.visible);
+    const selLocked = state.selectedIds.length > 0 && mCur.layers.some(l => state.selectedIds.includes(l.id) && l.locked);
+    const gridBtn = document.getElementById('btn-grid-toggle');
+    const lockBtn = document.getElementById('btn-lock-toggle');
+    gridBtn.classList.toggle('btn-primary', gridOn);
+    lockBtn.disabled = state.selectedIds.length === 0;
+    lockBtn.style.borderColor = selLocked ? 'var(--warn)' : '';
+    lockBtn.style.color = selLocked ? 'var(--warn)' : '';
+    const snapBtn = document.getElementById('btn-snap');
+    snapBtn.textContent = 'Snap';
+    snapBtn.classList.toggle('btn-primary', state.snapEnabled);
+    document.getElementById('btn-zoom-fit').textContent = state.zoomMode === 'fit' ? 'Fit' : Math.round(state.zoomMode*100) + '%';
+    document.getElementById('align-target-canvas').classList.toggle('active', state.alignTarget === 'canvas');
+    document.getElementById('align-target-selection').classList.toggle('active', state.alignTarget === 'selection');
+    document.getElementById('nav-editor').classList.toggle('active', state.viewMode === 'editor');
+    document.getElementById('nav-overview').classList.toggle('active', state.viewMode === 'grid');
+    document.getElementById('editor-workspace').style.display = state.viewMode === 'editor' ? 'flex' : 'none';
+    document.getElementById('overview-workspace').style.display = state.viewMode === 'grid' ? 'block' : 'none';
+
+    if (state.viewMode === 'editor') {
+      renderLeftPanel();
+      renderStage();
+      renderInspector();
+    } else {
+      renderOverview();
+    }
+  }
+
+  document.getElementById('nav-editor').onclick = () => { state.viewMode = 'editor'; renderAll(); };
+  document.getElementById('nav-overview').onclick = () => { state.viewMode = 'grid'; renderAll(); };
+  document.getElementById('btn-grid-toggle').onclick = toggleGridShortcut;
+  document.getElementById('btn-lock-toggle').onclick = toggleLockShortcut;
+  document.getElementById('btn-prev-month').onclick = () => { state.selectedMonth = (state.selectedMonth + 11) % 12; renderAll(); };
+  document.getElementById('btn-next-month').onclick = () => { state.selectedMonth = (state.selectedMonth + 1) % 12; renderAll(); };
+  document.getElementById('btn-undo').onclick = () => { if (!history.length) return; redoStack.push(cloneStateSnapshot()); restoreSnapshot(history.pop()); };
+  document.getElementById('btn-redo').onclick = () => { if (!redoStack.length) return; history.push(cloneStateSnapshot()); restoreSnapshot(redoStack.pop()); };
+  document.getElementById('btn-snap').onclick = () => { state.snapEnabled = !state.snapEnabled; renderAll(); };
+  document.getElementById('btn-zoom-fit').onclick = () => { state.zoomMode = 'fit'; renderAll(); };
+  document.getElementById('btn-zoom-out').onclick = () => { const c = state.zoomMode==='fit'?1:state.zoomMode; state.zoomMode = Math.max(0.4, Math.round((c-0.15)*100)/100); renderAll(); };
+  document.getElementById('btn-zoom-in').onclick = () => { const c = state.zoomMode==='fit'?1:state.zoomMode; state.zoomMode = Math.min(2, Math.round((c+0.15)*100)/100); renderAll(); };
+  document.getElementById('align-target-canvas').onclick = () => { state.alignTarget = 'canvas'; renderAll(); };
+  document.getElementById('align-target-selection').onclick = () => { state.alignTarget = 'selection'; renderAll(); };
+  document.querySelectorAll('[data-align]').forEach(b => b.onclick = () => alignSelected(b.dataset.align));
+  document.getElementById('btn-dist-h').onclick = () => distributeSelected('h');
+  document.getElementById('btn-dist-v').onclick = () => distributeSelected('v');
+  document.querySelectorAll('[data-left-tab]').forEach(b => b.onclick = () => {
+    state.leftTab = b.dataset.leftTab;
+    document.querySelectorAll('[data-left-tab]').forEach(x => x.classList.toggle('active', x===b));
+    renderLeftPanel();
+  });
+
+  document.getElementById('btn-open-export').onclick = () => {
+    const dpi = Number(document.getElementById('export-dpi').value);
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
+    document.getElementById('export-spec-box').innerHTML = `Physical: ${dims.widthIn}" × ${dims.heightIn}" (40" shortest side)<br/>Resolution: ${dims.widthPx.toLocaleString()} × ${dims.heightPx.toLocaleString()} px @ ${dpi} DPI`;
+    document.getElementById('export-modal').classList.add('open');
+  };
+  document.getElementById('btn-close-export').onclick = () => document.getElementById('export-modal').classList.remove('open');
+  document.querySelectorAll('.export-fmt').forEach(b => b.onclick = () => {
+    exportFmt = b.dataset.fmt;
+    document.querySelectorAll('.export-fmt').forEach(x => x.classList.toggle('active', x===b));
+  });
+  document.getElementById('export-dpi').onchange = () => document.getElementById('btn-open-export').click();
+  document.getElementById('btn-run-export').onclick = runExport;
+  document.getElementById('btn-browser-print').onclick = () => { document.getElementById('export-modal').classList.remove('open'); setTimeout(() => window.print(), 100); };
+
+  document.getElementById('hidden-bg-upload').onchange = (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => { pushHistory(); state.months[state.selectedMonth].bg.imageUrl = r.result; renderAll(); };
+    r.readAsDataURL(f); e.target.value = '';
+  };
+  document.getElementById('hidden-layer-img-upload').onchange = (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const r = new FileReader();
+    r.onload = () => addLayer('image', r.result);
+    r.readAsDataURL(f); e.target.value = '';
+  };
+  document.getElementById('hidden-eyedropper-img').onchange = (e) => {
+    const f = e.target.files?.[0]; if (!f) return;
+    const img = new Image(), url = URL.createObjectURL(f);
+    img.onload = () => {
+      const cv = document.createElement('canvas');
+      const sc = Math.min(1, 500 / img.naturalWidth);
+      cv.width = Math.max(1, Math.round(img.naturalWidth*sc)); cv.height = Math.max(1, Math.round(img.naturalHeight*sc));
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+      refSampleCanvas = cv; URL.revokeObjectURL(url); renderLeftPanel();
+    };
+    img.src = url; e.target.value = '';
+  };
+
+  window.addEventListener('keydown', (e) => {
+    const t = document.activeElement;
+    if (t && (['INPUT','TEXTAREA','SELECT'].includes(t.tagName) || t.isContentEditable)) return;
+    if ((e.metaKey||e.ctrlKey) && e.key.toLowerCase()==='z') {
+      e.preventDefault();
+      if (e.shiftKey) document.getElementById('btn-redo').click();
+      else document.getElementById('btn-undo').click();
+      return;
+    }
+    if (!e.metaKey && !e.ctrlKey && !e.altKey) {
+      const k = e.key.toLowerCase();
+      if (k==='g') { e.preventDefault(); toggleGridShortcut(); return; }
+      if (k==='l') { e.preventDefault(); toggleLockShortcut(); return; }
+      if (k==='h') { e.preventDefault(); cycleAlignShortcut('h'); return; }
+      if (k==='v') { e.preventDefault(); cycleAlignShortcut('v'); return; }
+    }
+    if ((e.key==='Delete'||e.key==='Backspace') && state.selectedIds.length) {
+      e.preventDefault();
+      [...state.selectedIds].forEach(id => {
+        const l = state.months[state.selectedMonth].layers.find(x=>x.id===id);
+        if (l && !l.locked) deleteLayer(id);
+      });
+    }
+    if (e.key==='Escape') { state.selectedIds = []; renderAll(); }
+  });
+
+  window.addEventListener('resize', () => { if (state.viewMode==='editor') renderStage(); });
+
+  ensureFont('Dela Gothic One');
+  ensureFont('Chakra Petch');
+  renderAll();
+})();
+</script>
+</body>
+</html>

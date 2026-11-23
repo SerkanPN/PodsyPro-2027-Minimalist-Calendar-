@@ -1,0 +1,1327 @@
+import { jsPDF } from 'jspdf';
+import JSZip from 'jszip';
+import type {
+  CanvasLayer,
+  MonthData,
+  PrintDimensions,
+  StudioState,
+} from '../types/studio';
+import {
+  MONTH_NAMES,
+  UI_MONTH_NAMES_EN,
+  getCalendarRowCount,
+  getDaysInMonth,
+  getFirstColumnOffset,
+  getHolidaysForYear,
+  getMoonPhaseAt,
+  getOffsetMonthYear,
+  getWeekdayLabels,
+} from './calendarMath';
+import { computePrintDimensions } from './dimensions';
+import { buildGoogleFontsUrl, ensureFontLoaded, getFontCssStack, STUDIO_FONTS } from './fonts';
+import { BRAND_FOOTER_TEXT } from './layoutEngine';
+import { encodeStripedPng } from './pngEncoder';
+import { getStickerById, stickerToDataUri } from './stickers';
+
+function escapeXml(str: string): string {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+function loadImageElement(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+function getMonthTitleText(layer: CanvasLayer, state: StudioState, monthIndex: number): string {
+  const raw =
+    layer.customText && layer.customText.trim().length > 0
+      ? layer.customText
+      : MONTH_NAMES[state.language][state.titleFormat][monthIndex];
+  if (layer.textTransform === 'uppercase') return raw.toUpperCase();
+  if (layer.textTransform === 'lowercase') return raw.toLowerCase();
+  return raw;
+}
+
+function getYearLabelText(layer: CanvasLayer, year: number): string {
+  const raw =
+    layer.customText && layer.customText.trim().length > 0
+      ? layer.customText
+      : String(year);
+  if (layer.textTransform === 'uppercase') return raw.toUpperCase();
+  if (layer.textTransform === 'lowercase') return raw.toLowerCase();
+  return raw;
+}
+
+function applyTextTransform(text: string, mode: CanvasLayer['textTransform']): string {
+  if (mode === 'uppercase') return text.toUpperCase();
+  if (mode === 'lowercase') return text.toLowerCase();
+  return text;
+}
+
+function wrapTextLines(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number
+): string[] {
+  if (!text) return [];
+  const paragraphs = text.split('\n');
+  const lines: string[] = [];
+  for (const para of paragraphs) {
+    const words = para.split(/\s+/).filter(Boolean);
+    if (words.length === 0) {
+      lines.push('');
+      continue;
+    }
+    let line = words[0];
+    for (let i = 1; i < words.length; i++) {
+      const test = `${line} ${words[i]}`;
+      if (ctx.measureText(test).width <= maxWidth) {
+        line = test;
+      } else {
+        lines.push(line);
+        line = words[i];
+      }
+    }
+    lines.push(line);
+  }
+  return lines;
+}
+
+async function preloadMonthFontsAndImages(monthData: MonthData): Promise<Map<string, HTMLImageElement>> {
+  const fontFamilies = new Set<string>();
+  const imageUrls = new Set<string>();
+  if (monthData.background.imageUrl) {
+    imageUrls.add(monthData.background.imageUrl);
+  }
+  for (const layer of monthData.layers) {
+    if (!layer.visible) continue;
+    if (layer.fontFamily) fontFamilies.add(layer.fontFamily);
+    if (layer.imageUrl) imageUrls.add(layer.imageUrl);
+    if (layer.kind === 'sticker') {
+      imageUrls.add(stickerToDataUri(layer.stickerId, layer.color));
+    }
+  }
+
+  await Promise.all(Array.from(fontFamilies).map((f) => ensureFontLoaded(f)));
+  try {
+    await document.fonts.ready;
+  } catch {
+    // ignore
+  }
+
+  const imageMap = new Map<string, HTMLImageElement>();
+  await Promise.all(
+    Array.from(imageUrls).map(async (url) => {
+      const img = await loadImageElement(url);
+      if (img) imageMap.set(url, img);
+    })
+  );
+  return imageMap;
+}
+
+/**
+ * Draws the entire calendar sheet onto a 2D canvas context representing a rectangular
+ * tile slice [tileX, tileY, tileW, tileH] inside the full [widthPx, heightPx] print canvas.
+ */
+function drawCalendarTile(
+  ctx: CanvasRenderingContext2D,
+  state: StudioState,
+  monthIndex: number,
+  dims: PrintDimensions,
+  tileX: number,
+  tileY: number,
+  tileW: number,
+  tileH: number,
+  images: Map<string, HTMLImageElement>
+): void {
+  const monthData = state.months[monthIndex];
+  const { widthPx: W, heightPx: H } = dims;
+  const shortest = Math.min(W, H);
+
+  ctx.save();
+  ctx.clearRect(0, 0, tileW, tileH);
+  ctx.translate(-tileX, -tileY);
+
+  // 1. Background solid color
+  ctx.fillStyle = monthData.background.color || monthData.theme.bg;
+  ctx.fillRect(0, 0, W, H);
+
+  // 2. Background image
+  if (monthData.background.imageUrl) {
+    const bgImg = images.get(monthData.background.imageUrl);
+    if (bgImg && bgImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = monthData.background.imageOpacity;
+      if (monthData.background.imageBlur > 0) {
+        const blurPx = (monthData.background.imageBlur / 1000) * shortest;
+        ctx.filter = `blur(${blurPx.toFixed(1)}px)`;
+      }
+
+      const fit = monthData.background.imageFit;
+      const scale = monthData.background.imageScale || 1;
+      const offX = (monthData.background.imageOffsetX / 100) * W;
+      const offY = (monthData.background.imageOffsetY / 100) * H;
+
+      if (fit === 'tile') {
+        const pat = ctx.createPattern(bgImg, 'repeat');
+        if (pat) {
+          ctx.fillStyle = pat;
+          ctx.fillRect(0, 0, W, H);
+        }
+      } else if (fit === 'fill') {
+        ctx.drawImage(bgImg, offX, offY, W * scale, H * scale);
+      } else {
+        const imgAspect = bgImg.naturalWidth / bgImg.naturalHeight;
+        const canvasAspect = W / H;
+        let drawW = W;
+        let drawH = H;
+        if (fit === 'cover') {
+          if (imgAspect > canvasAspect) {
+            drawH = H * scale;
+            drawW = drawH * imgAspect;
+          } else {
+            drawW = W * scale;
+            drawH = drawW / imgAspect;
+          }
+        } else {
+          // contain
+          if (imgAspect > canvasAspect) {
+            drawW = W * scale;
+            drawH = drawW / imgAspect;
+          } else {
+            drawH = H * scale;
+            drawW = drawH * imgAspect;
+          }
+        }
+        const dx = (W - drawW) / 2 + offX;
+        const dy = (H - drawH) / 2 + offY;
+        ctx.drawImage(bgImg, dx, dy, drawW, drawH);
+      }
+      ctx.restore();
+    }
+  }
+
+  // 3. Background scrim overlay
+  if (monthData.background.overlayOpacity > 0) {
+    ctx.save();
+    ctx.globalAlpha = monthData.background.overlayOpacity;
+    ctx.fillStyle = monthData.background.overlayColor || '#000000';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // 4. Layers sorted by zIndex
+  const sortedLayers = [...monthData.layers]
+    .filter((l) => l.visible)
+    .sort((a, b) => a.zIndex - b.zIndex);
+
+  const holidays = getHolidaysForYear(state.year, state.holidayPreset);
+  const weekdays = getWeekdayLabels(state.language, state.weekStart, state.weekdayFormat);
+
+  for (const layer of sortedLayers) {
+    const lx = (layer.x / 100) * W;
+    const ly = (layer.y / 100) * H;
+    const lw = (layer.width / 100) * W;
+    const lh = (layer.height / 100) * H;
+
+    ctx.save();
+    ctx.globalAlpha = Math.max(0, Math.min(1, layer.opacity));
+    ctx.globalCompositeOperation =
+      layer.blendMode === 'normal'
+        ? 'source-over'
+        : (layer.blendMode as GlobalCompositeOperation);
+
+    if (layer.rotation !== 0) {
+      const cx = lx + lw / 2;
+      const cy = ly + lh / 2;
+      ctx.translate(cx, cy);
+      ctx.rotate((layer.rotation * Math.PI) / 180);
+      ctx.translate(-cx, -cy);
+    }
+
+    const fontStack = getFontCssStack(layer.fontFamily);
+
+    if (layer.kind === 'monthTitle') {
+      const text = getMonthTitleText(layer, state, monthIndex);
+      const baseFontSize = lh * 0.92 * (layer.fontSizeScale || 1);
+      ctx.font = `${layer.fontWeight || 400} ${baseFontSize}px ${fontStack}`;
+      ctx.fillStyle = layer.color;
+      ctx.textBaseline = 'top';
+
+      const measured = Math.max(1, ctx.measureText(text).width);
+      const scaleX = layer.autoFitWidth !== false ? Math.min(1, lw / measured) : 1;
+
+      ctx.save();
+      let anchorX = lx;
+      if (layer.textAlign === 'center') {
+        ctx.textAlign = 'center';
+        anchorX = lx + lw / 2;
+      } else if (layer.textAlign === 'right') {
+        ctx.textAlign = 'right';
+        anchorX = lx + lw;
+      } else {
+        ctx.textAlign = 'left';
+        anchorX = lx;
+      }
+      ctx.translate(anchorX, ly);
+      ctx.scale(scaleX, 1);
+      ctx.fillText(text, 0, 0);
+      ctx.restore();
+    } else if (layer.kind === 'yearLabel') {
+      const text = getYearLabelText(layer, state.year);
+      const fontSize = Math.min(lh * 0.86, lw * 0.28) * (layer.fontSizeScale || 1);
+      ctx.font = `${layer.fontWeight || 700} ${fontSize}px ${fontStack}`;
+      ctx.fillStyle = layer.color;
+      ctx.textBaseline = 'middle';
+      let anchorX = lx;
+      if (layer.textAlign === 'center') {
+        ctx.textAlign = 'center';
+        anchorX = lx + lw / 2;
+      } else if (layer.textAlign === 'right') {
+        ctx.textAlign = 'right';
+        anchorX = lx + lw;
+      } else {
+        ctx.textAlign = 'left';
+      }
+      ctx.fillText(text, anchorX, ly + lh / 2);
+    } else if (layer.kind === 'weekdayHeader') {
+      const colW = lw / 7;
+      const fontSize = Math.min(lh * 0.72, colW * 0.32) * (layer.fontSizeScale || 1);
+      ctx.font = `${layer.fontWeight || 400} ${fontSize}px ${fontStack}`;
+      ctx.fillStyle = layer.color;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < 7; i++) {
+        const label = applyTextTransform(weekdays[i], layer.textTransform);
+        ctx.fillText(label, lx + colW * (i + 0.5), ly + lh / 2);
+      }
+    } else if (layer.kind === 'miniCalendar') {
+      const offset = layer.miniMonthOffset ?? 1;
+      const { year: my, month: mm } = getOffsetMonthYear(state.year, monthIndex, offset);
+      const mDays = getDaysInMonth(my, mm);
+      const mFirst = getFirstColumnOffset(my, mm, state.weekStart);
+      const mRows = Math.ceil((mFirst + mDays) / 7);
+      const showHeader = layer.showMiniHeader !== false;
+      const headerH = showHeader ? lh * 0.16 : 0;
+      const bodyY = ly + headerH;
+      const bodyH = lh - headerH;
+      const totalGridRows = 1 + mRows;
+      const colW = lw / 7;
+      const rowH = bodyH / totalGridRows;
+      const baseSize = Math.min(colW * 0.42, rowH * 0.54) * (layer.fontSizeScale || 1);
+
+      ctx.fillStyle = layer.color;
+      if (showHeader) {
+        const mTitle = MONTH_NAMES[state.language].full[mm];
+        ctx.font = `700 ${baseSize * 1.15}px ${fontStack}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillText(`${mTitle} ${my}`, lx, ly);
+      }
+
+      const miniWk = getWeekdayLabels(state.language, state.weekStart, 'short');
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = `700 ${baseSize * 0.92}px ${fontStack}`;
+      for (let c = 0; c < 7; c++) {
+        ctx.fillText(miniWk[c], lx + colW * (c + 0.5), bodyY + rowH * 0.5);
+      }
+
+      ctx.font = `${layer.fontWeight || 600} ${baseSize}px ${fontStack}`;
+      for (let d = 1; d <= mDays; d++) {
+        const idx = mFirst + d - 1;
+        const r = Math.floor(idx / 7) + 1;
+        const c = idx % 7;
+        ctx.fillText(String(d), lx + colW * (c + 0.5), bodyY + rowH * (r + 0.5));
+      }
+    } else if (layer.kind === 'calendarGrid') {
+      const days = getDaysInMonth(state.year, monthIndex);
+      const offset = getFirstColumnOffset(state.year, monthIndex, state.weekStart);
+      const rows = getCalendarRowCount(state.year, monthIndex, state.weekStart);
+      const colW = lw / 7;
+      const rowH = lh / rows;
+      const strokeW = ((layer.borderWidth ?? 1.4) / 1000) * W;
+      const pad = ((layer.cellPadding ?? 8) / 1000) * shortest;
+      const dayFontSize =
+        Math.min(colW, rowH) * 0.19 * (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1);
+      const noteFontSize =
+        Math.min(colW, rowH) * 0.125 * (layer.noteTextSize ?? 1) * (layer.fontSizeScale || 1);
+
+      for (let i = 0; i < rows * 7; i++) {
+        const col = i % 7;
+        const row = Math.floor(i / 7);
+        const cx = lx + col * colW;
+        const cy = ly + row * rowH;
+        const d = i - offset + 1;
+
+        // Cell fill
+        if ((layer.cellFillOpacity ?? 0) > 0 && layer.cellFillColor) {
+          ctx.save();
+          ctx.globalAlpha *= layer.cellFillOpacity ?? 0;
+          ctx.fillStyle = layer.cellFillColor;
+          ctx.fillRect(cx, cy, colW, rowH);
+          ctx.restore();
+        }
+
+        // Weekend tint
+        const jsDay = (state.weekStart + col) % 7;
+        if (layer.weekendTint && (jsDay === 0 || jsDay === 6)) {
+          ctx.save();
+          ctx.globalAlpha *= 0.1;
+          ctx.fillStyle = layer.weekendTintColor || layer.color;
+          ctx.fillRect(cx, cy, colW, rowH);
+          ctx.restore();
+        }
+
+        // Cell border
+        if (strokeW > 0) {
+          ctx.strokeStyle = layer.color;
+          ctx.lineWidth = strokeW;
+          ctx.strokeRect(cx, cy, colW, rowH);
+        }
+
+        if (d < 1 || d > days) continue;
+
+        // Day number
+        ctx.fillStyle = layer.color;
+        ctx.font = `700 ${dayFontSize}px ${fontStack}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        const dayStr = String(d);
+        ctx.fillText(dayStr, cx + pad, cy + pad);
+
+        // Moon phase icon
+        if (layer.showMoons !== false) {
+          const moon = getMoonPhaseAt(state.year, monthIndex, d);
+          if (moon >= 0) {
+            const numW = ctx.measureText(dayStr).width;
+            const radius = dayFontSize * 0.38;
+            const mx = cx + pad + numW + radius * 1.9;
+            const my = cy + pad + dayFontSize * 0.48;
+            ctx.save();
+            ctx.strokeStyle = layer.color;
+            ctx.fillStyle = layer.color;
+            ctx.lineWidth = Math.max(1, radius * 0.22);
+
+            if (moon === 0) {
+              // New moon (filled in original)
+              ctx.beginPath();
+              ctx.arc(mx, my, radius, 0, Math.PI * 2);
+              if (layer.moonStyle === 'outline') ctx.stroke();
+              else ctx.fill();
+            } else if (moon === 2) {
+              // Full moon (outline circle in original)
+              ctx.beginPath();
+              ctx.arc(mx, my, radius, 0, Math.PI * 2);
+              ctx.stroke();
+            } else {
+              // Half moons
+              ctx.beginPath();
+              ctx.arc(mx, my, radius, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.beginPath();
+              ctx.arc(
+                mx,
+                my,
+                radius,
+                moon === 1 ? Math.PI * 0.5 : -Math.PI * 0.5,
+                moon === 1 ? Math.PI * 1.5 : Math.PI * 0.5
+              );
+              ctx.closePath();
+              ctx.fill();
+            }
+            ctx.restore();
+          }
+        }
+
+        // Day note / holiday
+        const noteKey = `${state.year}-${monthIndex}-${d}`;
+        const rawNote =
+          state.dayNotes[noteKey] !== undefined
+            ? state.dayNotes[noteKey]
+            : holidays[`${monthIndex}-${d}`] ?? '';
+        const note = applyTextTransform(rawNote, layer.textTransform);
+        if (note) {
+          ctx.font = `600 ${noteFontSize}px ${fontStack}`;
+          const lines = wrapTextLines(ctx, note, colW - pad * 2);
+          const lineH = noteFontSize * 1.22;
+          const startY = cy + pad + dayFontSize * 1.28;
+          for (let li = 0; li < lines.length; li++) {
+            const lyLine = startY + li * lineH;
+            if (lyLine + lineH > cy + rowH - pad * 0.5) break;
+            ctx.fillText(lines[li], cx + pad, lyLine);
+          }
+        }
+      }
+    } else if (layer.kind === 'text') {
+      if ((layer.textBgOpacity ?? 0) > 0 && layer.textBgColor) {
+        ctx.save();
+        ctx.globalAlpha *= layer.textBgOpacity ?? 0;
+        ctx.fillStyle = layer.textBgColor;
+        ctx.fillRect(lx, ly, lw, lh);
+        ctx.restore();
+      }
+      const raw = layer.customText ?? 'Custom Text';
+      const content = applyTextTransform(raw, layer.textTransform);
+      const fontSize = shortest * 0.032 * (layer.fontSizeScale || 1);
+      ctx.font = `${layer.fontWeight || 600} ${fontSize}px ${fontStack}`;
+      ctx.fillStyle = layer.color;
+      ctx.textBaseline = 'top';
+
+      const pad = ((layer.textPadding ?? 8) / 1000) * shortest;
+      const lines = wrapTextLines(ctx, content, Math.max(10, lw - pad * 2));
+      const lineH = fontSize * (layer.lineHeight || 1.25);
+
+      let anchorX = lx + pad;
+      if (layer.textAlign === 'center') {
+        ctx.textAlign = 'center';
+        anchorX = lx + lw / 2;
+      } else if (layer.textAlign === 'right') {
+        ctx.textAlign = 'right';
+        anchorX = lx + lw - pad;
+      } else {
+        ctx.textAlign = 'left';
+      }
+
+      for (let li = 0; li < lines.length; li++) {
+        ctx.fillText(lines[li], anchorX, ly + pad + li * lineH);
+      }
+    } else if (layer.kind === 'shape') {
+      const shapeType = layer.shapeType ?? 'rect';
+      const sw = ((layer.strokeWidth ?? 2) / 1000) * shortest;
+      const fillOpacity = layer.fillOpacity ?? 1;
+      const fillColor = layer.fillColor ?? layer.color;
+      const strokeColor = layer.strokeColor ?? layer.color;
+
+      if (shapeType === 'line') {
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = Math.max(1, sw);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly + lh / 2);
+        ctx.lineTo(lx + lw, ly + lh / 2);
+        ctx.stroke();
+      } else if (shapeType === 'circle') {
+        ctx.beginPath();
+        ctx.ellipse(lx + lw / 2, ly + lh / 2, lw / 2, lh / 2, 0, 0, Math.PI * 2);
+        if (fillOpacity > 0) {
+          ctx.save();
+          ctx.globalAlpha *= fillOpacity;
+          ctx.fillStyle = fillColor;
+          ctx.fill();
+          ctx.restore();
+        }
+        if (sw > 0) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = sw;
+          ctx.stroke();
+        }
+      } else {
+        const r = Math.min(
+          lw / 2,
+          lh / 2,
+          ((layer.cornerRadius ?? 0) / 1000) * shortest
+        );
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, lw, lh, r);
+        if (fillOpacity > 0) {
+          ctx.save();
+          ctx.globalAlpha *= fillOpacity;
+          ctx.fillStyle = fillColor;
+          ctx.fill();
+          ctx.restore();
+        }
+        if (sw > 0) {
+          ctx.strokeStyle = strokeColor;
+          ctx.lineWidth = sw;
+          ctx.stroke();
+        }
+      }
+    } else if (layer.kind === 'image' && layer.imageUrl) {
+      const img = images.get(layer.imageUrl);
+      if (img && img.naturalWidth > 0) {
+        const r = Math.min(
+          lw / 2,
+          lh / 2,
+          ((layer.cornerRadiusImg ?? 0) / 1000) * shortest
+        );
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(lx, ly, lw, lh, r);
+        ctx.clip();
+
+        const imgAspect = img.naturalWidth / img.naturalHeight;
+        const boxAspect = lw / lh;
+        let dw = lw;
+        let dh = lh;
+        if ((layer.imageFit ?? 'cover') === 'cover') {
+          if (imgAspect > boxAspect) {
+            dh = lh;
+            dw = dh * imgAspect;
+          } else {
+            dw = lw;
+            dh = dw / imgAspect;
+          }
+        } else {
+          if (imgAspect > boxAspect) {
+            dw = lw;
+            dh = dw / imgAspect;
+          } else {
+            dh = lh;
+            dw = dh * imgAspect;
+          }
+        }
+        ctx.drawImage(img, lx + (lw - dw) / 2, ly + (lh - dh) / 2, dw, dh);
+        ctx.restore();
+      }
+    } else if (layer.kind === 'sticker') {
+      const uri = stickerToDataUri(layer.stickerId, layer.color);
+      const img = images.get(uri);
+      if (img && img.naturalWidth > 0) {
+        const size = Math.min(lw, lh);
+        const dx = lx + (lw - size) / 2;
+        const dy = ly + (lh - size) / 2;
+        ctx.drawImage(img, dx, dy, size, size);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  // Fixed uneditable brand footer on every printed sheet
+  const footerSize = Math.max(10, shortest * 0.0155);
+  ctx.save();
+  ctx.globalAlpha = 0.72;
+  ctx.fillStyle = monthData.theme.ink;
+  ctx.font = `600 ${footerSize}px 'Plus Jakarta Sans', system-ui, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(BRAND_FOOTER_TEXT, W / 2, H * 0.976);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+/**
+ * Generates a self-contained, exact-physical-dimension (40" shortest side) vector SVG string.
+ */
+export async function generateMonthSvg(
+  state: StudioState,
+  monthIndex: number,
+  dpi: number = 300
+): Promise<string> {
+  const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
+  const monthData = state.months[monthIndex];
+  const { widthPx: W, heightPx: H, widthIn, heightIn } = dims;
+  const shortest = Math.min(W, H);
+
+  await preloadMonthFontsAndImages(monthData);
+
+  // Measure text helper for monthTitle auto-fit and holiday wrapping
+  const measureCanvas = document.createElement('canvas');
+  const mctx = measureCanvas.getContext('2d')!;
+
+  const usedFamilies = new Set<string>();
+  monthData.layers.forEach((l) => {
+    if (l.visible && l.fontFamily) usedFamilies.add(l.fontFamily);
+  });
+  const fontOpts = Array.from(usedFamilies)
+    .map((f) => STUDIO_FONTS.find((o) => o.family === f))
+    .filter((o): o is NonNullable<typeof o> => Boolean(o));
+  const googleCssUrl = fontOpts.length > 0 ? buildGoogleFontsUrl(fontOpts) : '';
+
+  const defs: string[] = [];
+  if (googleCssUrl) {
+    defs.push(`<style>@import url('${escapeXml(googleCssUrl)}');</style>`);
+  }
+  if (monthData.background.imageBlur > 0) {
+    const stdDev = ((monthData.background.imageBlur / 1000) * shortest) / 2;
+    defs.push(
+      `<filter id="bg-blur"><feGaussianBlur stdDeviation="${stdDev.toFixed(2)}" /></filter>`
+    );
+  }
+
+  const elements: string[] = [];
+  // Background rect
+  elements.push(
+    `<rect x="0" y="0" width="${W}" height="${H}" fill="${escapeXml(
+      monthData.background.color || monthData.theme.bg
+    )}" />`
+  );
+
+  // Background image
+  if (monthData.background.imageUrl) {
+    const imgEl = await loadImageElement(monthData.background.imageUrl);
+    if (imgEl) {
+      const scale = monthData.background.imageScale || 1;
+      const offX = (monthData.background.imageOffsetX / 100) * W;
+      const offY = (monthData.background.imageOffsetY / 100) * H;
+      const filterAttr =
+        monthData.background.imageBlur > 0 ? ' filter="url(#bg-blur)"' : '';
+      const preserve =
+        monthData.background.imageFit === 'cover'
+          ? 'xMidYMid slice'
+          : monthData.background.imageFit === 'contain'
+          ? 'xMidYMid meet'
+          : 'none';
+      const dw = W * scale;
+      const dh = H * scale;
+      const dx = (W - dw) / 2 + offX;
+      const dy = (H - dh) / 2 + offY;
+      elements.push(
+        `<image href="${escapeXml(
+          monthData.background.imageUrl
+        )}" x="${dx.toFixed(1)}" y="${dy.toFixed(1)}" width="${dw.toFixed(
+          1
+        )}" height="${dh.toFixed(1)}" opacity="${
+          monthData.background.imageOpacity
+        }" preserveAspectRatio="${preserve}"${filterAttr} />`
+      );
+    }
+  }
+
+  if (monthData.background.overlayOpacity > 0) {
+    elements.push(
+      `<rect x="0" y="0" width="${W}" height="${H}" fill="${escapeXml(
+        monthData.background.overlayColor || '#000000'
+      )}" opacity="${monthData.background.overlayOpacity}" />`
+    );
+  }
+
+  const holidays = getHolidaysForYear(state.year, state.holidayPreset);
+  const weekdays = getWeekdayLabels(state.language, state.weekStart, state.weekdayFormat);
+
+  const sortedLayers = [...monthData.layers]
+    .filter((l) => l.visible)
+    .sort((a, b) => a.zIndex - b.zIndex);
+
+  for (const layer of sortedLayers) {
+    const lx = (layer.x / 100) * W;
+    const ly = (layer.y / 100) * H;
+    const lw = (layer.width / 100) * W;
+    const lh = (layer.height / 100) * H;
+    const fontStack = getFontCssStack(layer.fontFamily);
+
+    const transforms: string[] = [];
+    if (layer.rotation !== 0) {
+      transforms.push(
+        `rotate(${layer.rotation} ${(lx + lw / 2).toFixed(1)} ${(ly + lh / 2).toFixed(1)})`
+      );
+    }
+    const groupAttrs = [
+      `opacity="${layer.opacity}"`,
+      layer.blendMode !== 'normal' ? `style="mix-blend-mode:${layer.blendMode}"` : '',
+      transforms.length > 0 ? `transform="${transforms.join(' ')}"` : '',
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+    const inner: string[] = [];
+
+    if (layer.kind === 'monthTitle') {
+      const text = getMonthTitleText(layer, state, monthIndex);
+      const baseSize = lh * 0.92 * (layer.fontSizeScale || 1);
+      mctx.font = `${layer.fontWeight || 400} ${baseSize}px ${fontStack}`;
+      const measured = Math.max(1, mctx.measureText(text).width);
+      const sx = layer.autoFitWidth !== false ? Math.min(1, lw / measured) : 1;
+      const anchor =
+        layer.textAlign === 'center'
+          ? 'middle'
+          : layer.textAlign === 'right'
+          ? 'end'
+          : 'start';
+      const ax =
+        layer.textAlign === 'center'
+          ? lx + lw / 2
+          : layer.textAlign === 'right'
+          ? lx + lw
+          : lx;
+      inner.push(
+        `<g transform="translate(${ax.toFixed(1)}, ${ly.toFixed(
+          1
+        )}) scale(${sx.toFixed(4)}, 1)"><text x="0" y="${(baseSize * 0.85).toFixed(
+          1
+        )}" font-family="${escapeXml(fontStack)}" font-size="${baseSize.toFixed(
+          1
+        )}" font-weight="${layer.fontWeight || 400}" fill="${escapeXml(
+          layer.color
+        )}" text-anchor="${anchor}">${escapeXml(text)}</text></g>`
+      );
+    } else if (layer.kind === 'yearLabel') {
+      const text = getYearLabelText(layer, state.year);
+      const fontSize = Math.min(lh * 0.86, lw * 0.28) * (layer.fontSizeScale || 1);
+      const anchor =
+        layer.textAlign === 'center'
+          ? 'middle'
+          : layer.textAlign === 'right'
+          ? 'end'
+          : 'start';
+      const ax =
+        layer.textAlign === 'center'
+          ? lx + lw / 2
+          : layer.textAlign === 'right'
+          ? lx + lw
+          : lx;
+      inner.push(
+        `<text x="${ax.toFixed(1)}" y="${(ly + lh / 2 + fontSize * 0.35).toFixed(
+          1
+        )}" font-family="${escapeXml(fontStack)}" font-size="${fontSize.toFixed(
+          1
+        )}" font-weight="${layer.fontWeight || 700}" letter-spacing="${
+          layer.letterSpacing
+        }em" fill="${escapeXml(
+          layer.color
+        )}" text-anchor="${anchor}">${escapeXml(text)}</text>`
+      );
+    } else if (layer.kind === 'weekdayHeader') {
+      const colW = lw / 7;
+      const fontSize = Math.min(lh * 0.72, colW * 0.32) * (layer.fontSizeScale || 1);
+      for (let i = 0; i < 7; i++) {
+        const label = applyTextTransform(weekdays[i], layer.textTransform);
+        inner.push(
+          `<text x="${(lx + colW * (i + 0.5)).toFixed(1)}" y="${(
+            ly +
+            lh / 2 +
+            fontSize * 0.35
+          ).toFixed(1)}" font-family="${escapeXml(
+            fontStack
+          )}" font-size="${fontSize.toFixed(1)}" font-weight="${
+            layer.fontWeight || 400
+          }" fill="${escapeXml(layer.color)}" text-anchor="middle">${escapeXml(
+            label
+          )}</text>`
+        );
+      }
+    } else if (layer.kind === 'miniCalendar') {
+      const offset = layer.miniMonthOffset ?? 1;
+      const { year: my, month: mm } = getOffsetMonthYear(state.year, monthIndex, offset);
+      const mDays = getDaysInMonth(my, mm);
+      const mFirst = getFirstColumnOffset(my, mm, state.weekStart);
+      const mRows = Math.ceil((mFirst + mDays) / 7);
+      const showHeader = layer.showMiniHeader !== false;
+      const headerH = showHeader ? lh * 0.16 : 0;
+      const bodyY = ly + headerH;
+      const bodyH = lh - headerH;
+      const colW = lw / 7;
+      const rowH = bodyH / (1 + mRows);
+      const baseSize = Math.min(colW * 0.42, rowH * 0.54) * (layer.fontSizeScale || 1);
+
+      if (showHeader) {
+        const mTitle = MONTH_NAMES[state.language].full[mm];
+        inner.push(
+          `<text x="${lx.toFixed(1)}" y="${(ly + baseSize).toFixed(
+            1
+          )}" font-family="${escapeXml(fontStack)}" font-size="${(
+            baseSize * 1.15
+          ).toFixed(1)}" font-weight="700" fill="${escapeXml(
+            layer.color
+          )}">${escapeXml(`${mTitle} ${my}`)}</text>`
+        );
+      }
+
+      const miniWk = getWeekdayLabels(state.language, state.weekStart, 'short');
+      for (let c = 0; c < 7; c++) {
+        inner.push(
+          `<text x="${(lx + colW * (c + 0.5)).toFixed(1)}" y="${(
+            bodyY +
+            rowH * 0.5 +
+            baseSize * 0.32
+          ).toFixed(1)}" font-family="${escapeXml(fontStack)}" font-size="${(
+            baseSize * 0.92
+          ).toFixed(1)}" font-weight="700" fill="${escapeXml(
+            layer.color
+          )}" text-anchor="middle">${escapeXml(miniWk[c])}</text>`
+        );
+      }
+
+      for (let d = 1; d <= mDays; d++) {
+        const idx = mFirst + d - 1;
+        const r = Math.floor(idx / 7) + 1;
+        const c = idx % 7;
+        inner.push(
+          `<text x="${(lx + colW * (c + 0.5)).toFixed(1)}" y="${(
+            bodyY +
+            rowH * (r + 0.5) +
+            baseSize * 0.34
+          ).toFixed(1)}" font-family="${escapeXml(
+            fontStack
+          )}" font-size="${baseSize.toFixed(1)}" font-weight="${
+            layer.fontWeight || 600
+          }" fill="${escapeXml(
+            layer.color
+          )}" text-anchor="middle">${d}</text>`
+        );
+      }
+    } else if (layer.kind === 'calendarGrid') {
+      const days = getDaysInMonth(state.year, monthIndex);
+      const offset = getFirstColumnOffset(state.year, monthIndex, state.weekStart);
+      const rows = getCalendarRowCount(state.year, monthIndex, state.weekStart);
+      const colW = lw / 7;
+      const rowH = lh / rows;
+      const strokeW = ((layer.borderWidth ?? 1.4) / 1000) * W;
+      const pad = ((layer.cellPadding ?? 8) / 1000) * shortest;
+      const dayFontSize =
+        Math.min(colW, rowH) * 0.19 * (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1);
+      const noteFontSize =
+        Math.min(colW, rowH) * 0.125 * (layer.noteTextSize ?? 1) * (layer.fontSizeScale || 1);
+
+      for (let i = 0; i < rows * 7; i++) {
+        const col = i % 7;
+        const row = Math.floor(i / 7);
+        const cx = lx + col * colW;
+        const cy = ly + row * rowH;
+        const d = i - offset + 1;
+
+        if ((layer.cellFillOpacity ?? 0) > 0 && layer.cellFillColor) {
+          inner.push(
+            `<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${colW.toFixed(
+              1
+            )}" height="${rowH.toFixed(1)}" fill="${escapeXml(
+              layer.cellFillColor
+            )}" opacity="${layer.cellFillOpacity}" />`
+          );
+        }
+
+        const jsDay = (state.weekStart + col) % 7;
+        if (layer.weekendTint && (jsDay === 0 || jsDay === 6)) {
+          inner.push(
+            `<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${colW.toFixed(
+              1
+            )}" height="${rowH.toFixed(1)}" fill="${escapeXml(
+              layer.weekendTintColor || layer.color
+            )}" opacity="0.1" />`
+          );
+        }
+
+        if (strokeW > 0) {
+          inner.push(
+            `<rect x="${cx.toFixed(1)}" y="${cy.toFixed(1)}" width="${colW.toFixed(
+              1
+            )}" height="${rowH.toFixed(1)}" fill="none" stroke="${escapeXml(
+              layer.color
+            )}" stroke-width="${strokeW.toFixed(2)}" />`
+          );
+        }
+
+        if (d < 1 || d > days) continue;
+
+        inner.push(
+          `<text x="${(cx + pad).toFixed(1)}" y="${(
+            cy +
+            pad +
+            dayFontSize * 0.85
+          ).toFixed(1)}" font-family="${escapeXml(
+            fontStack
+          )}" font-size="${dayFontSize.toFixed(
+            1
+          )}" font-weight="700" fill="${escapeXml(layer.color)}">${d}</text>`
+        );
+
+        if (layer.showMoons !== false) {
+          const moon = getMoonPhaseAt(state.year, monthIndex, d);
+          if (moon >= 0) {
+            mctx.font = `700 ${dayFontSize}px ${fontStack}`;
+            const numW = mctx.measureText(String(d)).width;
+            const r = dayFontSize * 0.38;
+            const mx = cx + pad + numW + r * 1.9;
+            const my = cy + pad + dayFontSize * 0.48;
+            const sw = Math.max(1, r * 0.22);
+            if (moon === 0) {
+              inner.push(
+                `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${r.toFixed(
+                  1
+                )}" ${
+                  layer.moonStyle === 'outline'
+                    ? `fill="none" stroke="${escapeXml(layer.color)}" stroke-width="${sw.toFixed(1)}"`
+                    : `fill="${escapeXml(layer.color)}"`
+                } />`
+              );
+            } else if (moon === 2) {
+              inner.push(
+                `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${r.toFixed(
+                  1
+                )}" fill="none" stroke="${escapeXml(
+                  layer.color
+                )}" stroke-width="${sw.toFixed(1)}" />`
+              );
+            } else {
+              const sweep = moon === 1 ? 0 : 1;
+              inner.push(
+                `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="${r.toFixed(
+                  1
+                )}" fill="none" stroke="${escapeXml(
+                  layer.color
+                )}" stroke-width="${sw.toFixed(1)}" />`
+              );
+              inner.push(
+                `<path d="M ${mx.toFixed(1)} ${(my - r).toFixed(
+                  1
+                )} A ${r.toFixed(1)} ${r.toFixed(1)} 0 0 ${sweep} ${mx.toFixed(1)} ${(
+                  my + r
+                ).toFixed(1)} Z" fill="${escapeXml(layer.color)}" />`
+              );
+            }
+          }
+        }
+
+        const noteKey = `${state.year}-${monthIndex}-${d}`;
+        const rawNote =
+          state.dayNotes[noteKey] !== undefined
+            ? state.dayNotes[noteKey]
+            : holidays[`${monthIndex}-${d}`] ?? '';
+        const note = applyTextTransform(rawNote, layer.textTransform);
+        if (note) {
+          mctx.font = `600 ${noteFontSize}px ${fontStack}`;
+          const lines = wrapTextLines(mctx, note, colW - pad * 2);
+          const lineH = noteFontSize * 1.22;
+          const startY = cy + pad + dayFontSize * 1.28;
+          for (let li = 0; li < lines.length; li++) {
+            const yPos = startY + li * lineH + noteFontSize * 0.85;
+            if (yPos > cy + rowH - pad * 0.3) break;
+            inner.push(
+              `<text x="${(cx + pad).toFixed(1)}" y="${yPos.toFixed(
+                1
+              )}" font-family="${escapeXml(
+                fontStack
+              )}" font-size="${noteFontSize.toFixed(
+                1
+              )}" font-weight="600" fill="${escapeXml(layer.color)}">${escapeXml(
+                lines[li]
+              )}</text>`
+            );
+          }
+        }
+      }
+    } else if (layer.kind === 'text') {
+      if ((layer.textBgOpacity ?? 0) > 0 && layer.textBgColor) {
+        inner.push(
+          `<rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lw.toFixed(
+            1
+          )}" height="${lh.toFixed(1)}" fill="${escapeXml(
+            layer.textBgColor
+          )}" opacity="${layer.textBgOpacity}" />`
+        );
+      }
+      const raw = layer.customText ?? 'Custom Text';
+      const content = applyTextTransform(raw, layer.textTransform);
+      const fontSize = shortest * 0.032 * (layer.fontSizeScale || 1);
+      mctx.font = `${layer.fontWeight || 600} ${fontSize}px ${fontStack}`;
+      const pad = ((layer.textPadding ?? 8) / 1000) * shortest;
+      const lines = wrapTextLines(mctx, content, Math.max(10, lw - pad * 2));
+      const lineH = fontSize * (layer.lineHeight || 1.25);
+      const anchor =
+        layer.textAlign === 'center'
+          ? 'middle'
+          : layer.textAlign === 'right'
+          ? 'end'
+          : 'start';
+      const ax =
+        layer.textAlign === 'center'
+          ? lx + lw / 2
+          : layer.textAlign === 'right'
+          ? lx + lw - pad
+          : lx + pad;
+      for (let li = 0; li < lines.length; li++) {
+        inner.push(
+          `<text x="${ax.toFixed(1)}" y="${(
+            ly +
+            pad +
+            li * lineH +
+            fontSize * 0.85
+          ).toFixed(1)}" font-family="${escapeXml(
+            fontStack
+          )}" font-size="${fontSize.toFixed(1)}" font-weight="${
+            layer.fontWeight || 600
+          }" fill="${escapeXml(
+            layer.color
+          )}" text-anchor="${anchor}">${escapeXml(lines[li])}</text>`
+        );
+      }
+    } else if (layer.kind === 'shape') {
+      const shapeType = layer.shapeType ?? 'rect';
+      const sw = ((layer.strokeWidth ?? 2) / 1000) * shortest;
+      const fillOpacity = layer.fillOpacity ?? 1;
+      const fillColor = layer.fillColor ?? layer.color;
+      const strokeColor = layer.strokeColor ?? layer.color;
+
+      if (shapeType === 'line') {
+        inner.push(
+          `<line x1="${lx.toFixed(1)}" y1="${(ly + lh / 2).toFixed(
+            1
+          )}" x2="${(lx + lw).toFixed(1)}" y2="${(ly + lh / 2).toFixed(
+            1
+          )}" stroke="${escapeXml(strokeColor)}" stroke-width="${Math.max(
+            1,
+            sw
+          ).toFixed(1)}" />`
+        );
+      } else if (shapeType === 'circle') {
+        inner.push(
+          `<ellipse cx="${(lx + lw / 2).toFixed(1)}" cy="${(
+            ly +
+            lh / 2
+          ).toFixed(1)}" rx="${(lw / 2).toFixed(1)}" ry="${(lh / 2).toFixed(
+            1
+          )}" fill="${escapeXml(fillColor)}" fill-opacity="${fillOpacity}" stroke="${escapeXml(
+            strokeColor
+          )}" stroke-width="${sw.toFixed(1)}" />`
+        );
+      } else {
+        const r = Math.min(
+          lw / 2,
+          lh / 2,
+          ((layer.cornerRadius ?? 0) / 1000) * shortest
+        );
+        inner.push(
+          `<rect x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" width="${lw.toFixed(
+            1
+          )}" height="${lh.toFixed(1)}" rx="${r.toFixed(1)}" ry="${r.toFixed(
+            1
+          )}" fill="${escapeXml(
+            fillColor
+          )}" fill-opacity="${fillOpacity}" stroke="${escapeXml(
+            strokeColor
+          )}" stroke-width="${sw.toFixed(1)}" />`
+        );
+      }
+    } else if (layer.kind === 'image' && layer.imageUrl) {
+      const preserve =
+        (layer.imageFit ?? 'cover') === 'cover'
+          ? 'xMidYMid slice'
+          : 'xMidYMid meet';
+      const clipId = `clip-${escapeXml(layer.id)}`;
+      const r = Math.min(
+        lw / 2,
+        lh / 2,
+        ((layer.cornerRadiusImg ?? 0) / 1000) * shortest
+      );
+      defs.push(
+        `<clipPath id="${clipId}"><rect x="${lx.toFixed(1)}" y="${ly.toFixed(
+          1
+        )}" width="${lw.toFixed(1)}" height="${lh.toFixed(1)}" rx="${r.toFixed(
+          1
+        )}" ry="${r.toFixed(1)}" /></clipPath>`
+      );
+      inner.push(
+        `<image href="${escapeXml(layer.imageUrl)}" x="${lx.toFixed(
+          1
+        )}" y="${ly.toFixed(1)}" width="${lw.toFixed(1)}" height="${lh.toFixed(
+          1
+        )}" preserveAspectRatio="${preserve}" clip-path="url(#${clipId})" />`
+      );
+    } else if (layer.kind === 'sticker') {
+      const def = getStickerById(layer.stickerId);
+      const coloredInner = def.svgInner.replace(/currentColor/g, escapeXml(layer.color || '#111111'));
+      const size = Math.min(lw, lh);
+      const dx = lx + (lw - size) / 2;
+      const dy = ly + (lh - size) / 2;
+      inner.push(
+        `<svg x="${dx.toFixed(1)}" y="${dy.toFixed(1)}" width="${size.toFixed(
+          1
+        )}" height="${size.toFixed(1)}" viewBox="${def.viewBox}">${coloredInner}</svg>`
+      );
+    }
+
+    elements.push(`<g ${groupAttrs}>${inner.join('')}</g>`);
+  }
+
+  const footerSize = Math.max(10, shortest * 0.0155);
+  elements.push(
+    `<text x="${(W / 2).toFixed(1)}" y="${(H * 0.978).toFixed(
+      1
+    )}" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="${footerSize.toFixed(
+      1
+    )}" font-weight="600" letter-spacing="0.14em" fill="${escapeXml(
+      monthData.theme.ink
+    )}" opacity="0.72" text-anchor="middle">${escapeXml(BRAND_FOOTER_TEXT)}</text>`
+  );
+
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="${widthIn}in" height="${heightIn}in" viewBox="0 0 ${W} ${H}">
+  <defs>${defs.join('\n  ')}</defs>
+  ${elements.join('\n  ')}
+</svg>`;
+}
+
+/**
+ * Renders a single month at full 300 DPI (shortest side = 40") using tiled strips
+ * so even 28,000px panoramas export reliably with true 300 DPI PNG pHYs metadata.
+ */
+export async function exportMonthPng(
+  state: StudioState,
+  monthIndex: number,
+  dpi: number = 300,
+  onProgress?: (pct: number) => void
+): Promise<Blob> {
+  const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
+  const monthData = state.months[monthIndex];
+  const images = await preloadMonthFontsAndImages(monthData);
+
+  const W = dims.widthPx;
+  const H = dims.heightPx;
+  const stripHeight = 512;
+  const maxTileW = 8192;
+
+  const tileCanvas = document.createElement('canvas');
+  tileCanvas.width = Math.min(W, maxTileW);
+  tileCanvas.height = stripHeight;
+  const ctx = tileCanvas.getContext('2d', { willReadFrequently: true })!;
+
+  return encodeStripedPng(
+    W,
+    H,
+    dpi,
+    stripHeight,
+    async (yStart, rows) => {
+      if (W <= maxTileW) {
+        if (tileCanvas.width !== W || tileCanvas.height !== rows) {
+          tileCanvas.width = W;
+          tileCanvas.height = rows;
+        }
+        drawCalendarTile(ctx, state, monthIndex, dims, 0, yStart, W, rows, images);
+        const imgData = ctx.getImageData(0, 0, W, rows);
+        return new Uint8Array(
+          imgData.data.buffer,
+          imgData.data.byteOffset,
+          imgData.data.byteLength
+        );
+      }
+
+      // Multi-tile horizontal assembly for ultra-wide canvases (> 8192px)
+      const stripRgba = new Uint8Array(W * rows * 4);
+      for (let xStart = 0; xStart < W; xStart += maxTileW) {
+        const tw = Math.min(maxTileW, W - xStart);
+        if (tileCanvas.width !== tw || tileCanvas.height !== rows) {
+          tileCanvas.width = tw;
+          tileCanvas.height = rows;
+        }
+        drawCalendarTile(ctx, state, monthIndex, dims, xStart, yStart, tw, rows, images);
+        const imgData = ctx.getImageData(0, 0, tw, rows).data;
+        for (let r = 0; r < rows; r++) {
+          const srcOffset = r * tw * 4;
+          const dstOffset = (r * W + xStart) * 4;
+          stripRgba.set(imgData.subarray(srcOffset, srcOffset + tw * 4), dstOffset);
+        }
+      }
+      return stripRgba;
+    },
+    onProgress
+  );
+}
+
+/**
+ * Exports 1 month or all 12 months into an exact physical-inch PDF (shortest side 40")
+ * rendered at the requested DPI (default 300 DPI) via tiled JPEG strips for fast, crisp output.
+ */
+export async function exportCalendarPdf(
+  state: StudioState,
+  monthIndices: number[],
+  dpi: number = 300,
+  onProgress?: (pct: number) => void
+): Promise<Blob> {
+  const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
+  const { widthIn, heightIn, widthPx: W, heightPx: H } = dims;
+  const orientation = widthIn > heightIn ? 'landscape' : 'portrait';
+
+  const doc = new jsPDF({
+    orientation,
+    unit: 'in',
+    format: [widthIn, heightIn],
+    compress: true,
+  });
+
+  // Render in strips of <= 4096px height and <= 8192px width so Chromium never hits canvas limits
+  const stripPxH = 2048;
+  const maxTileW = 8192;
+  const tileCanvas = document.createElement('canvas');
+  const ctx = tileCanvas.getContext('2d')!;
+
+  const totalSteps = monthIndices.length * Math.ceil(H / stripPxH);
+  let completedSteps = 0;
+
+  for (let mIdx = 0; mIdx < monthIndices.length; mIdx++) {
+    const monthIndex = monthIndices[mIdx];
+    if (mIdx > 0) {
+      doc.addPage([widthIn, heightIn], orientation);
+    }
+
+    const images = await preloadMonthFontsAndImages(state.months[monthIndex]);
+
+    for (let yStart = 0; yStart < H; yStart += stripPxH) {
+      const rows = Math.min(stripPxH, H - yStart);
+      const yIn = (yStart / H) * heightIn;
+      const hIn = (rows / H) * heightIn;
+
+      for (let xStart = 0; xStart < W; xStart += maxTileW) {
+        const tw = Math.min(maxTileW, W - xStart);
+        const xIn = (xStart / W) * widthIn;
+        const wIn = (tw / W) * widthIn;
+
+        tileCanvas.width = tw;
+        tileCanvas.height = rows;
+        drawCalendarTile(ctx, state, monthIndex, dims, xStart, yStart, tw, rows, images);
+        const dataUrl = tileCanvas.toDataURL('image/jpeg', 0.94);
+        doc.addImage(dataUrl, 'JPEG', xIn, yIn, wIn, hIn, undefined, 'FAST');
+      }
+
+      completedSteps += 1;
+      if (onProgress) {
+        onProgress(Math.round((completedSteps / totalSteps) * 100));
+      }
+      // Yield to UI thread so progress updates smoothly
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  }
+
+  return doc.output('blob');
+}
+
+/**
+ * Bundles multiple SVG or PNG files (e.g. all 12 months) into a single ZIP download.
+ */
+export async function exportAllMonthsZip(
+  state: StudioState,
+  format: 'svg' | 'png',
+  dpi: number = 300,
+  onProgress?: (pct: number) => void
+): Promise<Blob> {
+  const zip = new JSZip();
+  for (let m = 0; m < 12; m++) {
+    const slug = `${String(m + 1).padStart(2, '0')}-${UI_MONTH_NAMES_EN[m].toLowerCase()}`;
+    if (format === 'svg') {
+      const svg = await generateMonthSvg(state, m, dpi);
+      zip.file(`podsypro-${state.year}-${slug}.svg`, svg);
+      if (onProgress) onProgress(Math.round(((m + 1) / 12) * 90));
+    } else {
+      const pngBlob = await exportMonthPng(state, m, dpi);
+      zip.file(`podsypro-${state.year}-${slug}-${dpi}dpi.png`, pngBlob);
+      if (onProgress) onProgress(Math.round(((m + 1) / 12) * 90));
+    }
+  }
+  const blob = await zip.generateAsync({ type: 'blob' });
+  if (onProgress) onProgress(100);
+  return blob;
+}
+
+export function triggerDownload(blob: Blob | string, filename: string): void {
+  const url =
+    typeof blob === 'string'
+      ? URL.createObjectURL(new Blob([blob], { type: 'image/svg+xml;charset=utf-8' }))
+      : URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}

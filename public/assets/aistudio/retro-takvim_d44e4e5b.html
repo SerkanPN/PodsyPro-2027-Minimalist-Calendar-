@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Retro Takvim Tasarımcı</title>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Rubik+Mono+One&family=Bowlby+One&family=Gasoek+One&family=Bungee&family=Chakra+Petch:wght@500;600;700&family=Barlow+Semi+Condensed:wght@600;700&family=Space+Grotesk:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{--f1:'Dela Gothic One',Impact,sans-serif;--f2:'Chakra Petch',system-ui,sans-serif;--pg:#f2efe9;--cd:#fff;--tx:#222;--bd:#cfc8bb;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--pg:#1d1c1b;--cd:#2b2a28;--tx:#eee;--bd:#4a4844}}
+*{box-sizing:border-box}
+body{margin:0;padding:12px;background:var(--pg);color:var(--tx);font:15px system-ui,sans-serif}
+.panel{max-width:960px;margin:0 auto 14px;background:var(--cd);border:1px solid var(--bd);border-radius:10px;padding:10px 12px}
+.r{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0;padding:2px 4px;border-radius:6px}
+.r.a{outline:2px solid #3b82f6}
+.r span{min-width:120px}
+label{display:flex;gap:6px;align-items:center}
+input,select,button{font:inherit;color:inherit;background:var(--cd);border:1px solid var(--bd);border-radius:6px;padding:6px 10px}
+input[type=color]{width:46px;height:38px;padding:2px}
+input[type=number]{width:84px}
+.hx{width:92px;font-family:monospace}
+button{cursor:pointer}
+button.on{background:#3b82f6;color:#fff;border-color:#3b82f6}
+details{margin-top:8px}
+canvas{max-width:100%;margin-top:8px;cursor:crosshair;touch-action:manipulation;border:1px solid var(--bd)}
+#cal{margin:0 auto}
+#cal.all{max-width:960px;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,170px),1fr))}
+#cal.one{max-width:580px}
+.sh{container-type:inline-size;aspect-ratio:611/805;background:var(--bg);color:var(--ink);display:flex;flex-direction:column;position:relative;overflow:hidden;box-shadow:0 2px 8px #0003}
+.all .sh{cursor:pointer}
+.sh.sel{outline:3px solid #3b82f6;outline-offset:2px}
+.in{flex:1;min-height:0;display:flex;flex-direction:column;padding:3.4cqw}
+.in h2{margin:0 0 2cqw;font:400 35cqw/.78 var(--f1);display:inline-block;align-self:flex-start;white-space:nowrap;transform-origin:left top;color:var(--tt)}
+.mi{position:absolute;top:6.5cqw;right:3.4cqw;width:27cqw;display:grid;grid-template-columns:repeat(7,1fr);font:600 1.45cqw/2 var(--f2);text-align:center}
+.mi u{text-decoration:none}
+.mi u:nth-child(-n+7){font-weight:700}
+.wk{display:grid;grid-template-columns:repeat(7,1fr);text-align:center;font:400 3.4cqw var(--f1);color:var(--tt);margin:3cqw 0 1.4cqw}
+.gr{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,1fr);border:solid var(--ink);border-width:1px 0 0 1px}
+.c{border:solid var(--ink);border-width:0 1px 1px 0;padding:1.3cqw;min-height:0;overflow:hidden}
+.c b{font:700 2.5cqw/1 var(--f2)}
+.c i{display:block;font:600 1.6cqw/1.2 var(--f2);font-style:normal;margin-top:.8cqw;text-transform:uppercase;outline:0}
+.one .c i:empty{min-height:3cqw}
+.mo{display:inline-block;width:1.9cqw;height:1.9cqw;border:.2cqw solid currentColor;border-radius:50%;margin-left:.8cqw;vertical-align:-.1cqw}
+.m0{background:currentColor}
+.m1{background:linear-gradient(90deg,currentColor 50%,transparent 50%)}
+.m3{background:linear-gradient(270deg,currentColor 50%,transparent 50%)}
+@media print{.panel{display:none}body{padding:0;background:#fff}.sh{box-shadow:none;outline:0;break-inside:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}}
+</style>
+</head>
+<body>
+<div class="panel">
+  <div class="r">
+    <label>Yıl <input id="yr" type="number" value="2027" min="1900" max="2100"></label>
+    <label>Başlık fontu <select id="f1"><option>Dela Gothic One</option><option>Rubik Mono One</option><option>Bowlby One</option><option>Gasoek One</option><option>Bungee</option></select></label>
+    <label>Metin fontu <select id="f2"><option>Chakra Petch</option><option>Barlow Semi Condensed</option><option>Space Grotesk</option></select></label>
+  </div>
+  <div class="r">
+    <button id="pv">‹</button><b id="mn"></b><button id="nx">›</button>
+    <button data-v="all">12 Ay</button><button data-v="one">Tek Ay</button>
+    <button onclick="print()">Yazdır / PDF</button>
+  </div>
+  <div id="cp"></div>
+  <div class="r">
+    <button id="ap">Bu ayın renklerini tüm aylara uygula</button>
+    <button id="rs">Varsayılan renklere dön</button>
+  </div>
+  <details id="rf">
+    <summary>💧 Görselden damlalık (telefonda da çalışır)</summary>
+    <p>Bir referans görsel yükle, sonra renk almak istediğin noktaya dokun. Renk, en son dokunduğun satıra uygulanır.</p>
+    <input type="file" id="fi" accept="image/*">
+    <canvas id="cv" hidden></canvas>
+  </details>
+</div>
+<div id="cal"></div>
+
+<script>
+const $=id=>document.getElementById(id);
+const M=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+const MT=['Ocak','Şubat','Mart','Nisan','Mayıs','Haziran','Temmuz','Ağustos','Eylül','Ekim','Kasım','Aralık'];
+const D=['SUN','MON','TUE','WED','THU','FRI','SAT'];
+// [arkaplan, başlık, çizgi/yazı]
+const C=[['#f3e6d0','#a82e33','#a82e33'],['#dd9fbb','#c23f2c','#c23f2c'],['#d9b02e','#c4602a','#c4602a'],['#d98d94','#3a4da0','#3a4da0'],['#2f7a52','#d98a2c','#d98a2c'],['#6a3f8f','#e6b830','#e6b830'],['#d4d5b2','#2f6b4c','#2f6b4c'],['#b02a2a','#efdcc6','#efdcc6'],['#9c3030','#e8892a','#e8892a'],['#cbcabb','#1f6a6a','#1f6a6a'],['#76afb9','#1d3d86','#1d3d86'],['#c3c23a','#d0432c','#d0432c']];
+const S=C.map(([bg,tt,ink])=>({bg,tt,ink}));
+const FIELDS=[['bg','Arkaplan'],['tt','Başlık rengi'],['ink','Çizgi ve yazı rengi']];
+let sel=0,view='all',year=2027,armed='bg',L={};
+
+const esc=t=>String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;');
+const nth=(y,m,w,n)=>1+(w-new Date(y,m,1).getDay()+7)%7+(n-1)*7;
+const last=(y,m,w)=>{const l=new Date(y,m+1,0);return l.getDate()-(l.getDay()-w+7)%7};
+function easter(y){const a=y%19,b=Math.floor(y/100),c=y%100,d=Math.floor(b/4),e=b%4,f=Math.floor((b+8)/25),g=Math.floor((b-f+1)/3),h=(19*a+b-d-g+15)%30,i=Math.floor(c/4),k=c%4,l=(32+2*e+2*i-h-k)%7,m=Math.floor((a+11*h+22*l)/451);return[Math.floor((h+l-7*m+114)/31)-1,(h+l-7*m+114)%31+1]}
+function hol(y){const h={},s=(m,d,t)=>h[m+'-'+d]=t,e=easter(y);
+s(0,1,'New Year’s Day');s(0,nth(y,0,1,3),'Martin Luther King Jr. Day');s(1,14,'Valentine’s Day');s(1,nth(y,1,1,3),'Presidents’ Day');
+s(e[0],e[1],'Easter');s(4,nth(y,4,0,2),'Mother’s Day');s(4,last(y,4,1),'Memorial Day');s(5,19,'Juneteenth');s(5,nth(y,5,0,3),'Father’s Day');
+s(6,4,'Independence Day');s(8,nth(y,8,1,1),'Labor Day');s(9,nth(y,9,1,2),'Indigenous Peoples’ Day');s(9,31,'Halloween');
+s(10,11,'Veterans Day');s(10,nth(y,10,4,4),'Thanksgiving');s(11,25,'Christmas Day');return h}
+// ay evreleri: 0 yeni ay, 1 ilk dördün, 2 dolunay, 3 son dördün
+const q=(y,m,d)=>Math.floor((Date.UTC(y,m,d,12)-Date.UTC(2000,0,6,18,14))/864e5/29.530588853*4);
+const moonAt=(y,m,d)=>q(y,m,d)!=q(y,m,d-1)?((q(y,m,d)%4)+4)%4:-1;
+
+function sheet(m){
+  const s=S[m],f=new Date(year,m,1).getDay(),n=new Date(year,m+1,0).getDate(),H=hol(year),r=Math.ceil((f+n)/7),ed=view=='one';
+  let g='';
+  for(let i=0;i<r*7;i++){
+    const d=i-f+1;
+    if(d<1||d>n){g+='<div class="c"></div>';continue}
+    const k=m+'-'+d,mo=moonAt(year,m,d),t=L[year+k]??H[k]??'';
+    g+=`<div class="c"><b>${d}</b>${mo>=0?`<span class="mo m${mo}"></span>`:''}<i${ed?` contenteditable data-k="${year+k}"`:''}>${esc(t)}</i></div>`;
+  }
+  const nm=(m+1)%12,ny=year+(m==11?1:0),nf=new Date(ny,nm,1).getDay(),nn=new Date(ny,nm+1,0).getDate();
+  let mi=D.map(x=>`<u>${x}</u>`).join('');
+  for(let i=0;i<nf;i++)mi+='<u></u>';
+  for(let d=1;d<=nn;d++)mi+=`<u>${d}</u>`;
+  return `<div class="sh" data-m="${m}" style="--bg:${s.bg};--tt:${s.tt};--ink:${s.ink}"><div class="in"><h2>${M[m]}</h2><div class="mi">${mi}</div><div class="wk">${D.map(x=>`<span>${x}</span>`).join('')}</div><div class="gr" style="grid-template-rows:repeat(${r},1fr)">${g}</div></div></div>`;
+}
+// başlık, ayın sol %64'ünden taşmasın
+function fit(){$('cal').querySelectorAll('.sh').forEach(s=>{const h=s.querySelector('h2');h.style.transform='none';h.style.transform=`scaleX(${Math.min(1,s.clientWidth*.64/h.offsetWidth)})`})}
+function pick(m){
+  sel=m;$('mn').textContent=MT[m];sync();
+  $('cal').querySelectorAll('.sh').forEach(e=>e.classList.toggle('sel',view=='all'&&+e.dataset.m==sel));
+}
+function render(){
+  const cal=$('cal');cal.className=view;
+  cal.innerHTML=(view=='all'?M.map((_,i)=>i):[sel]).map(sheet).join('');
+  document.querySelectorAll('[data-v]').forEach(b=>b.classList.toggle('on',b.dataset.v==view));
+  pick(sel);fit();
+}
+function sync(){$('cp').querySelectorAll('input').forEach(i=>i.value=S[sel][i.dataset.k])}
+function setC(k,v){S[sel][k]=v;const e=$('cal').querySelector(`[data-m="${sel}"]`);if(e)e.style.setProperty('--'+k,v);sync()}
+
+$('cp').innerHTML=FIELDS.map(([k,l])=>`<div class="r" data-k="${k}"><span>${l}</span><input type="color" data-k="${k}"><input class="hx" data-k="${k}" maxlength="7"><button data-d="${k}" title="Damlalık">💧</button></div>`).join('');
+$('cp').oninput=e=>{const v=e.target.value;if(/^#[0-9a-f]{6}$/i.test(v))setC(e.target.dataset.k,v.toLowerCase())};
+$('cp').onclick=e=>{
+  const r=e.target.closest('.r');
+  if(r){armed=r.dataset.k;$('cp').querySelectorAll('.r').forEach(x=>x.classList.toggle('a',x==r))}
+  if(e.target.dataset.d)drop(e.target.dataset.d);
+};
+async function drop(k){
+  armed=k;
+  if(window.EyeDropper){try{setC(k,(await new EyeDropper().open()).sRGBHex)}catch(_){}}
+  else{$('rf').open=true;$('rf').scrollIntoView({behavior:'smooth'})}
+}
+// görselden damlalık
+const cv=$('cv'),cx=cv.getContext('2d',{willReadFrequently:true});
+$('fi').onchange=e=>{
+  const f=e.target.files[0];if(!f)return;
+  const im=new Image();
+  im.onload=()=>{const k=Math.min(1,700/im.width);cv.width=im.width*k;cv.height=im.height*k;cx.drawImage(im,0,0,cv.width,cv.height);cv.hidden=false;URL.revokeObjectURL(im.src)};
+  im.src=URL.createObjectURL(f);
+};
+cv.onpointerdown=e=>{
+  const b=cv.getBoundingClientRect(),x=(e.clientX-b.left)*cv.width/b.width,y=(e.clientY-b.top)*cv.height/b.height;
+  const p=cx.getImageData(x|0,y|0,1,1).data;
+  setC(armed,'#'+[p[0],p[1],p[2]].map(v=>v.toString(16).padStart(2,'0')).join(''));
+};
+
+$('cal').onclick=e=>{
+  const s=e.target.closest('.sh');if(!s||view!='all')return;
+  const m=+s.dataset.m;
+  if(m==sel){view='one';render()}else pick(m);
+};
+$('cal').oninput=e=>{if(e.target.dataset.k)L[e.target.dataset.k]=e.target.textContent};
+const go=d=>{sel=(sel+d+12)%12;render()};
+$('pv').onclick=()=>go(-1);$('nx').onclick=()=>go(1);
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{view=b.dataset.v;render()});
+$('yr').onchange=e=>{year=+e.target.value||2027;render()};
+['f1','f2'].forEach(id=>$(id).onchange=e=>{
+  const v=e.target.value;
+  document.documentElement.style.setProperty('--'+id,`'${v}',${id=='f1'?'Impact':'system-ui'},sans-serif`);
+  document.fonts.load(`40px "${v}"`).then(fit);
+});
+$('ap').onclick=()=>{S.forEach(x=>Object.assign(x,S[sel]));render()};
+$('rs').onclick=()=>{C.forEach(([bg,tt,ink],i)=>Object.assign(S[i],{bg,tt,ink}));render()};
+
+render();
+document.fonts.ready.then(fit);
+addEventListener('resize',fit);
+</script>
+</body>
+</html>

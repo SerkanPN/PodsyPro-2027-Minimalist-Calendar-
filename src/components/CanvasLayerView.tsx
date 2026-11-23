@@ -1,0 +1,619 @@
+import React, { useEffect, useRef, useState } from 'react';
+import type { CanvasLayer, StudioState } from '../types/studio';
+import {
+  CALENDAR_LANGUAGES,
+  MONTH_NAMES,
+  getCalendarRowCount,
+  getDaysInMonth,
+  getFirstColumnOffset,
+  getHolidaysForYear,
+  getMoonPhaseAt,
+  getOffsetMonthYear,
+  getWeekdayLabels,
+} from '../utils/calendarMath';
+import { ensureFontLoaded, getFontCssStack } from '../utils/fonts';
+import { getStickerById, stickerToDataUri } from '../utils/stickers';
+
+interface CanvasLayerViewProps {
+  layer: CanvasLayer;
+  state: StudioState;
+  monthIndex: number;
+  canvasW: number;
+  canvasH: number;
+  interactive?: boolean;
+  editingNoteDay?: number | null;
+  onStartEditDay?: (day: number) => void;
+  onCommitDayNote?: (day: number, value: string) => void;
+  onCancelEditDay?: () => void;
+  isInlineEditingText?: boolean;
+  onCommitInlineText?: (value: string) => void;
+}
+
+export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
+  layer,
+  state,
+  monthIndex,
+  canvasW,
+  canvasH,
+  interactive = false,
+  editingNoteDay = null,
+  onStartEditDay,
+  onCommitDayNote,
+  onCancelEditDay,
+  isInlineEditingText = false,
+  onCommitInlineText,
+}) => {
+  const shortest = Math.min(canvasW, canvasH);
+  const lw = (layer.width / 100) * canvasW;
+  const lh = (layer.height / 100) * canvasH;
+  const fontStack = getFontCssStack(layer.fontFamily);
+  const isRtl = CALENDAR_LANGUAGES.find((l) => l.code === state.language)?.rtl ?? false;
+
+  const titleMeasureRef = useRef<HTMLSpanElement>(null);
+  const [titleScaleX, setTitleScaleX] = useState(1);
+
+  useEffect(() => {
+    if (layer.fontFamily) {
+      ensureFontLoaded(layer.fontFamily);
+    }
+  }, [layer.fontFamily]);
+
+  const monthTitleText = (() => {
+    const raw =
+      layer.customText && layer.customText.trim().length > 0
+        ? layer.customText
+        : MONTH_NAMES[state.language][state.titleFormat][monthIndex];
+    if (layer.textTransform === 'uppercase') return raw.toUpperCase();
+    if (layer.textTransform === 'lowercase') return raw.toLowerCase();
+    return raw;
+  })();
+
+  useEffect(() => {
+    if (layer.kind !== 'monthTitle') return;
+    if (layer.autoFitWidth === false) {
+      setTitleScaleX(1);
+      return;
+    }
+    const measure = () => {
+      const el = titleMeasureRef.current;
+      if (!el || lw <= 0) return;
+      const naturalW = el.scrollWidth;
+      if (naturalW > 0) {
+        setTitleScaleX(Math.min(1, lw / naturalW));
+      }
+    };
+    measure();
+    let cancelled = false;
+    document.fonts?.ready.then(() => {
+      if (!cancelled) measure();
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    layer.kind,
+    layer.autoFitWidth,
+    layer.fontFamily,
+    layer.fontWeight,
+    layer.fontSizeScale,
+    layer.letterSpacing,
+    monthTitleText,
+    lw,
+    lh,
+  ]);
+
+  if (layer.kind === 'monthTitle') {
+    const fontSize = Math.max(8, lh * 0.92 * (layer.fontSizeScale || 1));
+    const justify =
+      layer.textAlign === 'center'
+        ? 'center'
+        : layer.textAlign === 'right'
+        ? 'flex-end'
+        : 'flex-start';
+    const origin =
+      layer.textAlign === 'center'
+        ? 'center top'
+        : layer.textAlign === 'right'
+        ? 'right top'
+        : 'left top';
+
+    return (
+      <div
+        className="w-full h-full flex items-start overflow-visible select-none"
+        style={{ justifyContent: justify }}
+      >
+        <span
+          ref={titleMeasureRef}
+          dir={isRtl ? 'rtl' : 'ltr'}
+          style={{
+            fontFamily: fontStack,
+            fontWeight: layer.fontWeight || 400,
+            fontSize: `${fontSize}px`,
+            lineHeight: layer.lineHeight || 0.78,
+            letterSpacing: `${layer.letterSpacing || 0}em`,
+            color: layer.color,
+            whiteSpace: 'nowrap',
+            display: 'inline-block',
+            transform: `scaleX(${titleScaleX})`,
+            transformOrigin: origin,
+          }}
+        >
+          {monthTitleText}
+        </span>
+      </div>
+    );
+  }
+
+  if (layer.kind === 'yearLabel') {
+    const raw =
+      layer.customText && layer.customText.trim().length > 0
+        ? layer.customText
+        : String(state.year);
+    const text =
+      layer.textTransform === 'uppercase'
+        ? raw.toUpperCase()
+        : layer.textTransform === 'lowercase'
+        ? raw.toLowerCase()
+        : raw;
+    const fontSize = Math.max(
+      7,
+      Math.min(lh * 0.86, lw * 0.28) * (layer.fontSizeScale || 1)
+    );
+    return (
+      <div
+        className="w-full h-full flex items-center select-none overflow-hidden"
+        style={{
+          justifyContent:
+            layer.textAlign === 'center'
+              ? 'center'
+              : layer.textAlign === 'right'
+              ? 'flex-end'
+              : 'flex-start',
+          fontFamily: fontStack,
+          fontWeight: layer.fontWeight || 700,
+          fontSize: `${fontSize}px`,
+          letterSpacing: `${layer.letterSpacing || 0.14}em`,
+          color: layer.color,
+          whiteSpace: 'nowrap',
+        }}
+      >
+        {text}
+      </div>
+    );
+  }
+
+  if (layer.kind === 'weekdayHeader') {
+    const weekdays = getWeekdayLabels(
+      state.language,
+      state.weekStart,
+      state.weekdayFormat
+    );
+    const colW = lw / 7;
+    const fontSize = Math.max(
+      6,
+      Math.min(lh * 0.72, colW * 0.32) * (layer.fontSizeScale || 1)
+    );
+    return (
+      <div
+        className="w-full h-full grid grid-cols-7 items-center select-none"
+        style={{
+          fontFamily: fontStack,
+          fontWeight: layer.fontWeight || 400,
+          fontSize: `${fontSize}px`,
+          letterSpacing: `${layer.letterSpacing || 0.03}em`,
+          color: layer.color,
+          textAlign: 'center',
+        }}
+      >
+        {weekdays.map((day, idx) => (
+          <span key={idx} className="truncate">
+            {layer.textTransform === 'uppercase'
+              ? day.toUpperCase()
+              : layer.textTransform === 'lowercase'
+              ? day.toLowerCase()
+              : day}
+          </span>
+        ))}
+      </div>
+    );
+  }
+
+  if (layer.kind === 'miniCalendar') {
+    const offset = layer.miniMonthOffset ?? 1;
+    const { year: my, month: mm } = getOffsetMonthYear(
+      state.year,
+      monthIndex,
+      offset
+    );
+    const mDays = getDaysInMonth(my, mm);
+    const mFirst = getFirstColumnOffset(my, mm, state.weekStart);
+    const mRows = Math.ceil((mFirst + mDays) / 7);
+    const showHeader = layer.showMiniHeader !== false;
+    const headerH = showHeader ? lh * 0.16 : 0;
+    const bodyH = lh - headerH;
+    const colW = lw / 7;
+    const rowH = bodyH / (1 + mRows);
+    const baseSize = Math.max(
+      5,
+      Math.min(colW * 0.42, rowH * 0.54) * (layer.fontSizeScale || 1)
+    );
+    const miniWk = getWeekdayLabels(state.language, state.weekStart, 'short');
+    const mTitle = MONTH_NAMES[state.language].full[mm];
+
+    const cells: (number | null)[] = [];
+    for (let i = 0; i < mFirst; i++) cells.push(null);
+    for (let d = 1; d <= mDays; d++) cells.push(d);
+
+    return (
+      <div
+        className="w-full h-full flex flex-col select-none overflow-hidden"
+        style={{
+          fontFamily: fontStack,
+          color: layer.color,
+        }}
+      >
+        {showHeader && (
+          <div
+            className="font-bold truncate shrink-0"
+            style={{
+              height: `${headerH}px`,
+              fontSize: `${baseSize * 1.15}px`,
+              lineHeight: 1.1,
+            }}
+          >
+            {mTitle} {my}
+          </div>
+        )}
+        <div
+          className="grid grid-cols-7 flex-1 items-center text-center"
+          style={{
+            gridTemplateRows: `repeat(${1 + mRows}, 1fr)`,
+            fontSize: `${baseSize}px`,
+            fontWeight: layer.fontWeight || 600,
+          }}
+        >
+          {miniWk.map((w, idx) => (
+            <span
+              key={`w-${idx}`}
+              className="font-bold truncate"
+              style={{ fontSize: `${baseSize * 0.92}px` }}
+            >
+              {w}
+            </span>
+          ))}
+          {cells.map((d, idx) => (
+            <span key={`d-${idx}`} className="tabular-nums">
+              {d ?? ''}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (layer.kind === 'calendarGrid') {
+    const days = getDaysInMonth(state.year, monthIndex);
+    const offset = getFirstColumnOffset(state.year, monthIndex, state.weekStart);
+    const rows = getCalendarRowCount(state.year, monthIndex, state.weekStart);
+    const holidays = getHolidaysForYear(state.year, state.holidayPreset);
+
+    const colW = lw / 7;
+    const rowH = lh / rows;
+    const strokeW = Math.max(0.5, ((layer.borderWidth ?? 1.4) / 1000) * canvasW);
+    const pad = ((layer.cellPadding ?? 8) / 1000) * shortest;
+    const dayFontSize = Math.max(
+      6,
+      Math.min(colW, rowH) * 0.19 * (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1)
+    );
+    const noteFontSize = Math.max(
+      5,
+      Math.min(colW, rowH) * 0.125 * (layer.noteTextSize ?? 1) * (layer.fontSizeScale || 1)
+    );
+
+    return (
+      <div
+        className="w-full h-full grid grid-cols-7"
+        style={{
+          gridTemplateRows: `repeat(${rows}, 1fr)`,
+          borderTop: strokeW > 0 ? `${strokeW}px solid ${layer.color}` : 'none',
+          borderLeft: strokeW > 0 ? `${strokeW}px solid ${layer.color}` : 'none',
+          fontFamily: fontStack,
+          color: layer.color,
+        }}
+      >
+        {Array.from({ length: rows * 7 }, (_, i) => {
+          const col = i % 7;
+          const d = i - offset + 1;
+          const jsDay = (state.weekStart + col) % 7;
+          const isWeekend = jsDay === 0 || jsDay === 6;
+
+          const noteKey = `${state.year}-${monthIndex}-${d}`;
+          const rawNote =
+            d >= 1 && d <= days
+              ? state.dayNotes[noteKey] !== undefined
+                ? state.dayNotes[noteKey]
+                : holidays[`${monthIndex}-${d}`] ?? ''
+              : '';
+          const noteText =
+            layer.textTransform === 'uppercase'
+              ? rawNote.toUpperCase()
+              : layer.textTransform === 'lowercase'
+              ? rawNote.toLowerCase()
+              : rawNote;
+
+          const moon =
+            d >= 1 && d <= days && layer.showMoons !== false
+              ? getMoonPhaseAt(state.year, monthIndex, d)
+              : -1;
+          const moonSize = dayFontSize * 0.76;
+
+          const isEditingThisDay = interactive && d >= 1 && d <= days && editingNoteDay === d;
+
+          return (
+            <div
+              key={i}
+              onDoubleClick={(e) => {
+                if (!interactive || d < 1 || d > days || !onStartEditDay) return;
+                e.stopPropagation();
+                onStartEditDay(d);
+              }}
+              className="relative min-w-0 min-h-0 overflow-hidden"
+              style={{
+                borderRight: strokeW > 0 ? `${strokeW}px solid ${layer.color}` : 'none',
+                borderBottom: strokeW > 0 ? `${strokeW}px solid ${layer.color}` : 'none',
+                padding: `${pad}px`,
+                backgroundColor:
+                  (layer.cellFillOpacity ?? 0) > 0 && layer.cellFillColor
+                    ? layer.cellFillColor
+                    : undefined,
+              }}
+            >
+              {layer.weekendTint && isWeekend && (
+                <div
+                  className="absolute inset-0 pointer-events-none"
+                  style={{
+                    backgroundColor: layer.weekendTintColor || layer.color,
+                    opacity: 0.1,
+                  }}
+                />
+              )}
+
+              {d >= 1 && d <= days && (
+                <div className="relative z-10 flex flex-col h-full">
+                  <div className="flex items-center gap-1 leading-none">
+                    <span
+                      className="font-bold tabular-nums"
+                      style={{ fontSize: `${dayFontSize}px`, lineHeight: 1 }}
+                    >
+                      {d}
+                    </span>
+                    {moon >= 0 && (
+                      <span
+                        className="inline-block rounded-full shrink-0"
+                        style={{
+                          width: `${moonSize}px`,
+                          height: `${moonSize}px`,
+                          border: `${Math.max(1, moonSize * 0.12)}px solid ${layer.color}`,
+                          background:
+                            moon === 0 && layer.moonStyle !== 'outline'
+                              ? layer.color
+                              : moon === 1
+                              ? `linear-gradient(90deg, ${layer.color} 50%, transparent 50%)`
+                              : moon === 3
+                              ? `linear-gradient(270deg, ${layer.color} 50%, transparent 50%)`
+                              : 'transparent',
+                        }}
+                      />
+                    )}
+                  </div>
+
+                  {isEditingThisDay ? (
+                    <input
+                      type="text"
+                      defaultValue={rawNote}
+                      autoFocus
+                      aria-label={`Day ${d} note`}
+                      onClick={(e) => e.stopPropagation()}
+                      onMouseDown={(e) => e.stopPropagation()}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') {
+                          onCommitDayNote?.(d, (e.target as HTMLInputElement).value);
+                        } else if (e.key === 'Escape') {
+                          onCancelEditDay?.();
+                        }
+                      }}
+                      onBlur={(e) => onCommitDayNote?.(d, e.target.value)}
+                      className="mt-1 w-full bg-white/90 dark:bg-neutral-900/90 text-neutral-900 dark:text-neutral-100 px-1 py-0.5 rounded border border-blue-500 outline-none"
+                      style={{ fontSize: `${Math.max(10, noteFontSize)}px` }}
+                    />
+                  ) : (
+                    noteText && (
+                      <div
+                        className="mt-[2px] flex-1 min-h-0 font-semibold break-words overflow-hidden"
+                        style={{
+                          fontSize: `${noteFontSize}px`,
+                          lineHeight: 1.18,
+                        }}
+                      >
+                        {noteText}
+                      </div>
+                    )
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (layer.kind === 'text') {
+    const raw = layer.customText ?? 'Custom Text';
+    const content =
+      layer.textTransform === 'uppercase'
+        ? raw.toUpperCase()
+        : layer.textTransform === 'lowercase'
+        ? raw.toLowerCase()
+        : raw;
+    const fontSize = Math.max(8, shortest * 0.032 * (layer.fontSizeScale || 1));
+    const pad = ((layer.textPadding ?? 8) / 1000) * shortest;
+
+    if (isInlineEditingText && interactive) {
+      return (
+        <textarea
+          defaultValue={raw}
+          autoFocus
+          aria-label="Edit text layer"
+          onMouseDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          onBlur={(e) => onCommitInlineText?.(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              onCommitInlineText?.(raw);
+            }
+          }}
+          className="w-full h-full resize-none bg-white/90 dark:bg-neutral-900/90 text-neutral-900 dark:text-neutral-100 border-2 border-blue-500 rounded outline-none"
+          style={{
+            padding: `${pad}px`,
+            fontFamily: fontStack,
+            fontWeight: layer.fontWeight || 600,
+            fontSize: `${fontSize}px`,
+            lineHeight: layer.lineHeight || 1.25,
+            textAlign: layer.textAlign,
+          }}
+        />
+      );
+    }
+
+    return (
+      <div
+        className="w-full h-full overflow-hidden whitespace-pre-wrap break-words select-none relative"
+        style={{
+          padding: `${pad}px`,
+          fontFamily: fontStack,
+          fontWeight: layer.fontWeight || 600,
+          fontSize: `${fontSize}px`,
+          lineHeight: layer.lineHeight || 1.25,
+          letterSpacing: `${layer.letterSpacing || 0}em`,
+          textAlign: layer.textAlign,
+          color: layer.color,
+        }}
+      >
+        {(layer.textBgOpacity ?? 0) > 0 && layer.textBgColor && (
+          <div
+            className="absolute inset-0 pointer-events-none"
+            style={{
+              backgroundColor: layer.textBgColor,
+              opacity: layer.textBgOpacity,
+            }}
+          />
+        )}
+        <span className="relative z-10">{content}</span>
+      </div>
+    );
+  }
+
+  if (layer.kind === 'shape') {
+    const shapeType = layer.shapeType ?? 'rect';
+    const sw = ((layer.strokeWidth ?? 2) / 1000) * shortest;
+    const fillOpacity = layer.fillOpacity ?? 1;
+    const fillColor = layer.fillColor ?? layer.color;
+    const strokeColor = layer.strokeColor ?? layer.color;
+
+    if (shapeType === 'line') {
+      return (
+        <div className="w-full h-full flex items-center pointer-events-none">
+          <div
+            className="w-full"
+            style={{
+              height: `${Math.max(1, sw)}px`,
+              backgroundColor: strokeColor,
+            }}
+          />
+        </div>
+      );
+    }
+
+    if (shapeType === 'circle') {
+      return (
+        <svg className="w-full h-full overflow-visible pointer-events-none" viewBox={`0 0 ${Math.max(1, lw)} ${Math.max(1, lh)}`} preserveAspectRatio="none">
+          <ellipse
+            cx={lw / 2}
+            cy={lh / 2}
+            rx={Math.max(0.5, lw / 2 - sw / 2)}
+            ry={Math.max(0.5, lh / 2 - sw / 2)}
+            fill={fillColor}
+            fillOpacity={fillOpacity}
+            stroke={strokeColor}
+            strokeWidth={sw}
+          />
+        </svg>
+      );
+    }
+
+    const r = Math.min(lw / 2, lh / 2, ((layer.cornerRadius ?? 0) / 1000) * shortest);
+    return (
+      <div
+        className="w-full h-full pointer-events-none relative"
+        style={{
+          borderRadius: `${r}px`,
+          border: sw > 0 ? `${sw}px solid ${strokeColor}` : 'none',
+        }}
+      >
+        {fillOpacity > 0 && (
+          <div
+            className="absolute inset-0"
+            style={{
+              backgroundColor: fillColor,
+              opacity: fillOpacity,
+              borderRadius: `${Math.max(0, r - sw)}px`,
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
+  if (layer.kind === 'image') {
+    const r = Math.min(lw / 2, lh / 2, ((layer.cornerRadiusImg ?? 0) / 1000) * shortest);
+    if (!layer.imageUrl) {
+      return (
+        <div
+          className="w-full h-full flex items-center justify-center border border-dashed border-current/40 text-xs opacity-70"
+          style={{ borderRadius: `${r}px`, color: layer.color }}
+        >
+          No Image Selected
+        </div>
+      );
+    }
+    return (
+      <img
+        src={layer.imageUrl}
+        alt={layer.name}
+        referrerPolicy="no-referrer"
+        draggable={false}
+        className="w-full h-full select-none pointer-events-none"
+        style={{
+          objectFit: layer.imageFit ?? 'cover',
+          borderRadius: `${r}px`,
+        }}
+      />
+    );
+  }
+
+  if (layer.kind === 'sticker') {
+    const def = getStickerById(layer.stickerId);
+    const uri = stickerToDataUri(def.id, layer.color);
+    return (
+      <img
+        src={uri}
+        alt={def.name}
+        draggable={false}
+        className="w-full h-full object-contain select-none pointer-events-none"
+      />
+    );
+  }
+
+  return null;
+};
