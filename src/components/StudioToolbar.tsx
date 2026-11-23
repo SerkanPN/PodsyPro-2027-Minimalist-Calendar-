@@ -33,6 +33,9 @@ interface StudioToolbarProps {
   zoomMode: 'fit' | number;
   canUndo: boolean;
   canRedo: boolean;
+  historyStep?: number;
+  historyTotal?: number;
+  onScrubHistory?: (step: number) => void;
   onPrevMonth: () => void;
   onNextMonth: () => void;
   onUndo: () => void;
@@ -57,6 +60,9 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   zoomMode,
   canUndo,
   canRedo,
+  historyStep = 0,
+  historyTotal = 1,
+  onScrubHistory,
   onPrevMonth,
   onNextMonth,
   onUndo,
@@ -70,11 +76,11 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   onChangeZoom,
 }) => {
   const alignDisabled = selectedCount === 0;
-  const distDisabled = selectedCount < 3;
+  const distDisabled = alignTarget === 'canvas' ? selectedCount === 0 : selectedCount < 3;
 
   return (
     <div className="h-11 shrink-0 px-2 border-b border-neutral-800 bg-neutral-900 flex items-center justify-between gap-1.5 overflow-x-auto">
-      {/* Left: Undo/Redo & Month Nav */}
+      {/* Left: Undo/Redo & History Scrubber Slider & Month Nav */}
       <div className="flex items-center gap-1.5 shrink-0">
         <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg p-0.5">
           <button
@@ -98,6 +104,28 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
             <Redo2 className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {/* Visual History Slider / Scrubber */}
+        {onScrubHistory && (
+          <div
+            className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-neutral-700 bg-neutral-800/80 text-[10px] text-neutral-300"
+            title={`History Timeline: Step ${historyStep + 1} of ${Math.max(1, historyTotal)} (Drag slider to scrub history)`}
+          >
+            <span className="font-mono tabular-nums text-neutral-400">
+              {historyStep + 1}/{Math.max(1, historyTotal)}
+            </span>
+            <input
+              type="range"
+              min={0}
+              max={Math.max(0, historyTotal - 1)}
+              value={historyStep}
+              disabled={historyTotal <= 1}
+              onChange={(e) => onScrubHistory(Number(e.target.value))}
+              aria-label="History scrubber slider"
+              className="w-14 md:w-18 accent-blue-500 cursor-pointer disabled:opacity-30 h-1.5"
+            />
+          </div>
+        )}
 
         <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg px-0.5 py-0.5">
           <button

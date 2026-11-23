@@ -241,11 +241,16 @@ function drawCalendarTile(
         ? 'source-over'
         : (layer.blendMode as GlobalCompositeOperation);
 
-    if (layer.rotation !== 0) {
+    if (layer.rotation !== 0 || layer.flipX || layer.flipY) {
       const cx = lx + lw / 2;
       const cy = ly + lh / 2;
       ctx.translate(cx, cy);
-      ctx.rotate((layer.rotation * Math.PI) / 180);
+      if (layer.rotation !== 0) {
+        ctx.rotate((layer.rotation * Math.PI) / 180);
+      }
+      if (layer.flipX || layer.flipY) {
+        ctx.scale(layer.flipX ? -1 : 1, layer.flipY ? -1 : 1);
+      }
       ctx.translate(-cx, -cy);
     }
 
@@ -716,6 +721,13 @@ export async function generateMonthSvg(
       transforms.push(
         `rotate(${layer.rotation} ${(lx + lw / 2).toFixed(1)} ${(ly + lh / 2).toFixed(1)})`
       );
+    }
+    if (layer.flipX || layer.flipY) {
+      const cx = (lx + lw / 2).toFixed(1);
+      const cy = (ly + lh / 2).toFixed(1);
+      const sx = layer.flipX ? -1 : 1;
+      const sy = layer.flipY ? -1 : 1;
+      transforms.push(`translate(${cx} ${cy}) scale(${sx} ${sy}) translate(-${cx} -${cy})`);
     }
     const groupAttrs = [
       `opacity="${layer.opacity}"`,

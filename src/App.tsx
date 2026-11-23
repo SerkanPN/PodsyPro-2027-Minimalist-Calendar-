@@ -45,6 +45,7 @@ import { PalettesAndColorsPanel } from './components/PalettesAndColorsPanel';
 import { StickersPanel } from './components/StickersPanel';
 import { StudioToolbar } from './components/StudioToolbar';
 import { TwelveMonthOverview } from './components/TwelveMonthOverview';
+import { MockupStudio } from './components/MockupStudio';
 
 function createInitialState(): StudioState {
   const ratio = ASPECT_RATIO_PRESETS[0];
@@ -154,6 +155,17 @@ export default function App() {
       return r.slice(0, -1);
     });
   }, [state]);
+
+  const handleScrubHistory = useCallback((targetIndex: number) => {
+    const fullTimeline = [...history, state, ...redoStack.slice().reverse()];
+    if (targetIndex < 0 || targetIndex >= fullTimeline.length) return;
+    const targetState = fullTimeline[targetIndex];
+    const newHistory = fullTimeline.slice(0, targetIndex);
+    const newRedo = fullTimeline.slice(targetIndex + 1).reverse();
+    setState(targetState);
+    setHistory(newHistory);
+    setRedoStack(newRedo);
+  }, [history, state, redoStack]);
 
   useEffect(() => {
     if (selectedLayerIds.length >= 2) {
@@ -743,6 +755,21 @@ export default function App() {
             <Grid className="w-3.5 h-3.5 hidden sm:inline" />
             12 Months
           </button>
+          <button
+            type="button"
+            onClick={() => updateStateLive((p) => ({ ...p, viewMode: 'mockups' }))}
+            className={`py-1 border-b-2 whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 ${
+              state.viewMode === 'mockups'
+                ? 'border-blue-500 text-white font-semibold'
+                : 'border-transparent text-neutral-400 hover:text-neutral-200'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+            <span>Mockup Studio</span>
+            <span className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded-full bg-blue-950/80 border border-blue-700/60 text-blue-300 font-mono">
+              20 Ready
+            </span>
+          </button>
 
           <div
             data-testid="print-spec-summary"
@@ -918,6 +945,9 @@ export default function App() {
                   zoomMode={zoomMode}
                   canUndo={history.length > 0}
                   canRedo={redoStack.length > 0}
+                  historyStep={history.length}
+                  historyTotal={history.length + 1 + redoStack.length}
+                  onScrubHistory={handleScrubHistory}
                   onPrevMonth={() =>
                     updateStateLive((prev) => ({
                       ...prev,
@@ -1001,7 +1031,7 @@ export default function App() {
                 </button>
               </div>
             </>
-          ) : (
+          ) : state.viewMode === 'grid' ? (
             <TwelveMonthOverview
               state={state}
               onSelectMonth={(m) =>
@@ -1013,6 +1043,13 @@ export default function App() {
                   selectedMonth: m,
                   viewMode: 'editor',
                 }))
+              }
+            />
+          ) : (
+            <MockupStudio
+              state={state}
+              onBackToEditor={() =>
+                updateStateLive((prev) => ({ ...prev, viewMode: 'editor' }))
               }
             />
           )}

@@ -334,12 +334,16 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
                 ? state.dayNotes[noteKey]
                 : holidays[`${monthIndex}-${d}`] ?? ''
               : '';
+          const customDay = state.customSpecialDays?.find(
+            (sd) => sd.month === monthIndex && sd.day === d
+          );
+          const effectiveRawNote = rawNote || customDay?.title || '';
           const noteText =
             layer.textTransform === 'uppercase'
-              ? rawNote.toUpperCase()
+              ? effectiveRawNote.toUpperCase()
               : layer.textTransform === 'lowercase'
-              ? rawNote.toLowerCase()
-              : rawNote;
+              ? effectiveRawNote.toLowerCase()
+              : effectiveRawNote;
 
           const moon =
             d >= 1 && d <= days && layer.showMoons !== false
@@ -387,6 +391,13 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
                     >
                       {d}
                     </span>
+                    {customDay && (
+                      <span
+                        title={customDay.title}
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{ backgroundColor: customDay.color || '#f59e0b' }}
+                      />
+                    )}
                     {moon >= 0 && (
                       <span
                         className="inline-block rounded-full shrink-0"
@@ -410,7 +421,7 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
                   {isEditingThisDay ? (
                     <input
                       type="text"
-                      defaultValue={rawNote}
+                      defaultValue={effectiveRawNote}
                       autoFocus
                       aria-label={`Day ${d} note`}
                       onClick={(e) => e.stopPropagation()}
@@ -433,6 +444,7 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
                         style={{
                           fontSize: `${noteFontSize}px`,
                           lineHeight: 1.18,
+                          color: customDay ? customDay.color || '#f59e0b' : undefined,
                         }}
                       >
                         {noteText}

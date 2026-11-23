@@ -111,6 +111,10 @@ export interface CanvasLayer {
 
   // Sticker layer options
   stickerId?: string;
+
+  // Transform Flipping
+  flipX?: boolean;
+  flipY?: boolean;
 }
 
 export interface MonthTheme {
@@ -175,10 +179,20 @@ export interface MonthData {
   layers: CanvasLayer[];
 }
 
+export interface CustomSpecialDay {
+  id: string;
+  month: number; // 0..11
+  day: number; // 1..31
+  title: string;
+  color?: string; // hex color badge
+  stickerId?: string; // optional sticker icon
+  isAnnual?: boolean; // repeats every year
+}
+
 export interface StudioState {
   year: number;
   selectedMonth: number; // 0..11
-  viewMode: 'editor' | 'grid';
+  viewMode: 'editor' | 'grid' | 'mockups';
   language: CalendarLanguage;
   weekStart: WeekStart;
   weekdayFormat: WeekdayFormat;
@@ -189,6 +203,7 @@ export interface StudioState {
   activePaletteId: string;
   months: MonthData[]; // 12 months
   dayNotes: Record<string, string>; // key: `${year}-${month}-${day}`
+  customSpecialDays?: CustomSpecialDay[]; // Unlimited user-added special days
   titleFormat: 'short' | 'full'; // JAN vs JANUARY
   customSwatches?: string[];
 }

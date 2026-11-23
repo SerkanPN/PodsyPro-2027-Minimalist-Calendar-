@@ -11,12 +11,16 @@ import {
 import type { BoundingBox, CanvasLayer, SnapGuide, StudioState } from '../types/studio';
 import {
   BRAND_FOOTER_TEXT,
+  centerLayersOnCanvas,
   computeSnapPosition,
+  distributeLayers,
+  flipSelectedLayers,
   getGroupBounds,
   resizeGroupLayers,
   rotateGroupLayers,
 } from '../utils/layoutEngine';
 import { CanvasLayerView } from './CanvasLayerView';
+import { QuickActionsMenu } from './QuickActionsMenu';
 
 interface InteractiveCanvasStageProps {
   state: StudioState;
@@ -644,8 +648,14 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
                 height: `${layer.height}%`,
                 opacity: layer.opacity,
                 mixBlendMode: layer.blendMode,
-                transform:
-                  layer.rotation !== 0 ? `rotate(${layer.rotation}deg)` : undefined,
+                transform: [
+                  layer.rotation !== 0 ? `rotate(${layer.rotation}deg)` : '',
+                  layer.flipX || layer.flipY
+                    ? `scale(${layer.flipX ? -1 : 1}, ${layer.flipY ? -1 : 1})`
+                    : '',
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined,
                 zIndex: layer.zIndex,
               }}
             >
@@ -844,90 +854,47 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
 
       </div>
 
-      {/* Floating Quick Action Bar */}
-      {primarySelectedLayer && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-white/95 dark:bg-neutral-900/95 border border-neutral-200 dark:border-neutral-700 shadow-xl backdrop-blur-sm text-xs"
-        >
-          <span className="font-medium text-neutral-800 dark:text-neutral-200 px-1.5 max-w-[140px] truncate">
-            {primarySelectedLayer.name}
-          </span>
-          <span className="text-neutral-300 dark:text-neutral-700">|</span>
-          <button
-            type="button"
-            onClick={() => onReorderLayer(primarySelectedLayer.id, 'up')}
-            aria-label="Bring selected layer forward"
-            title="Bring Forward"
-            className="p-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300"
-          >
-            <ArrowUp className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onReorderLayer(primarySelectedLayer.id, 'down')}
-            aria-label="Send selected layer backward"
-            title="Send Backward"
-            className="p-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300"
-          >
-            <ArrowDown className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onToggleLock(primarySelectedLayer.id)}
-            aria-label={
-              primarySelectedLayer.locked ? 'Unlock layer' : 'Lock layer'
-            }
-            title={primarySelectedLayer.locked ? 'Unlock' : 'Lock'}
-            className={`p-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 ${
-              primarySelectedLayer.locked
-                ? 'text-amber-600 dark:text-amber-400'
-                : 'text-neutral-600 dark:text-neutral-300'
-            }`}
-          >
-            {primarySelectedLayer.locked ? (
-              <Lock className="w-3.5 h-3.5" />
-            ) : (
-              <Unlock className="w-3.5 h-3.5" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => onDuplicateLayer(primarySelectedLayer.id)}
-            aria-label="Duplicate layer"
-            title="Duplicate"
-            className="p-1.5 rounded-md hover:bg-neutral-100 dark:hover:bg-neutral-800 text-neutral-600 dark:text-neutral-300"
-          >
-            <Copy className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => onDeleteLayer(primarySelectedLayer.id)}
-            aria-label="Delete layer"
-            title="Delete"
-            className="p-1.5 rounded-md hover:bg-rose-50 dark:hover:bg-rose-950/60 text-rose-600 dark:text-rose-400"
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
-
-      {selectedLayerIds.length >= 2 && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className="absolute bottom-2.5 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2 px-3 py-1.5 rounded-xl bg-white/95 dark:bg-neutral-900/95 border border-blue-500/40 shadow-xl backdrop-blur-sm text-xs text-neutral-700 dark:text-neutral-200 whitespace-nowrap"
-        >
-          <span className="font-semibold text-blue-600 dark:text-blue-400 tabular-nums">
-            {selectedLayerIds.length} layers selected
-          </span>
-          <span className="text-neutral-300 dark:text-neutral-700">|</span>
-          <span className="text-[11px] text-neutral-500 dark:text-neutral-400">
-            Drag to move, resize, or rotate as a group
-          </span>
-        </div>
-      )}
+      {/* Quick Actions Floating Menu */}
+      <QuickActionsMenu
+        selectedLayers={selectedLayers}
+        onCenterOnCanvas={(axis) => {
+          if (selectedLayerIds.length === 0) return;
+          const next = centerLayersOnCanvas(monthData.layers, selectedLayerIds, axis);
+          onCommitLayers(next);
+        }}
+        onFlipHorizontally={() => {
+          if (selectedLayerIds.length === 0) return;
+          const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'horizontal');
+          onCommitLayers(next);
+        }}
+        onFlipVertically={() => {
+          if (selectedLayerIds.length === 0) return;
+          const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'vertical');
+          onCommitLayers(next);
+        }}
+        onDistributeEvenlyCanvas={(axis) => {
+          if (selectedLayerIds.length === 0) return;
+          const next = distributeLayers(monthData.layers, selectedLayerIds, axis, 'canvas');
+          onCommitLayers(next);
+        }}
+        onToggleLock={() => {
+          if (selectedLayerIds.length === 0) return;
+          const anyUnlocked = selectedLayers.some((l) => !l.locked);
+          const selSet = new Set(selectedLayerIds);
+          const next = monthData.layers.map((l) =>
+            selSet.has(l.id) ? { ...l, locked: anyUnlocked } : l
+          );
+          onCommitLayers(next);
+        }}
+        onDuplicate={() => {
+          if (selectedLayerIds.length === 0) return;
+          selectedLayerIds.forEach((id) => onDuplicateLayer(id));
+        }}
+        onDelete={() => {
+          if (selectedLayerIds.length === 0) return;
+          selectedLayerIds.forEach((id) => onDeleteLayer(id));
+        }}
+      />
     </div>
   );
 };

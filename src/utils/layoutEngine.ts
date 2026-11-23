@@ -697,44 +697,164 @@ export function alignLayers(
 export function distributeLayers(
   layers: CanvasLayer[],
   selectedIds: string[],
-  axis: DistributeAxis
+  axis: DistributeAxis,
+  target: 'selection' | 'canvas' = 'selection'
 ): CanvasLayer[] {
   const selected = layers.filter(
     (l) => selectedIds.includes(l.id) && !l.locked
   );
-  if (selected.length < 3) return layers;
+  if (target === 'selection' && selected.length < 3) return layers;
+  if (target === 'canvas' && selected.length < 1) return layers;
 
   const sorted = [...selected].sort((a, b) =>
     axis === 'horizontal' ? a.x - b.x : a.y - b.y
   );
-
-  const first = sorted[0];
-  const last = sorted[sorted.length - 1];
-
-  const totalSpan =
-    axis === 'horizontal'
-      ? last.x + last.width - first.x
-      : last.y + last.height - first.y;
 
   const sumSizes = sorted.reduce(
     (sum, l) => sum + (axis === 'horizontal' ? l.width : l.height),
     0
   );
 
-  const gap = (totalSpan - sumSizes) / (sorted.length - 1);
-
   const updatedPositions = new Map<string, number>();
-  let cursor = axis === 'horizontal' ? first.x : first.y;
 
-  for (const item of sorted) {
-    updatedPositions.set(item.id, Math.round(cursor * 100) / 100);
-    cursor += (axis === 'horizontal' ? item.width : item.height) + gap;
+  if (target === 'canvas') {
+    const startBound = 3.5;
+    const endBound = axis === 'horizontal' ? 96.5 : 94.0;
+    const availableSpace = Math.max(0, endBound - startBound - sumSizes);
+    const gap = availableSpace / (sorted.length + 1);
+
+    let cursor = startBound + gap;
+    for (const item of sorted) {
+      updatedPositions.set(item.id, Math.round(cursor * 100) / 100);
+      cursor += (axis === 'horizontal' ? item.width : item.height) + gap;
+    }
+  } else {
+    const first = sorted[0];
+    const last = sorted[sorted.length - 1];
+    const totalSpan =
+      axis === 'horizontal'
+        ? last.x + last.width - first.x
+        : last.y + last.height - first.y;
+
+    const gap = (totalSpan - sumSizes) / (sorted.length - 1);
+    let cursor = axis === 'horizontal' ? first.x : first.y;
+
+    for (const item of sorted) {
+      updatedPositions.set(item.id, Math.round(cursor * 100) / 100);
+      cursor += (axis === 'horizontal' ? item.width : item.height) + gap;
+    }
   }
 
   return layers.map((layer) => {
     const pos = updatedPositions.get(layer.id);
     if (pos === undefined) return layer;
     return axis === 'horizontal' ? { ...layer, x: pos } : { ...layer, y: pos };
+  });
+}
+
+/**
+ * Centers single or multi-layer group selections accurately on the canvas.
+ */
+export function centerLayersOnCanvas(
+  layers: CanvasLayer[],
+  selectedIds: string[],
+  axis: 'both' | 'horizontal' | 'vertical' = 'both'
+): CanvasLayer[] {
+  const selected = layers.filter(
+    (l) => selectedIds.includes(l.id) && !l.locked
+  );
+  if (selected.length === 0) return layers;
+
+  const selSet = new Set(selected.map((l) => l.id));
+
+  if (selected.length === 1) {
+    const target = selected[0];
+    const targetX = (100 - target.width) / 2;
+    const targetY = (100 - target.height) / 2;
+    return layers.map((l) => {
+      if (l.id !== target.id) return l;
+      return {
+        ...l,
+        x: axis === 'vertical' ? l.x : Math.round(targetX * 100) / 100,
+        y: axis === 'horizontal' ? l.y : Math.round(targetY * 100) / 100,
+      };
+    });
+  }
+
+  const minX = Math.min(...selected.map((l) => l.x));
+  const maxX = Math.max(...selected.map((l) => l.x + l.width));
+  const minY = Math.min(...selected.map((l) => l.y));
+  const maxY = Math.max(...selected.map((l) => l.y + l.height));
+  const groupW = maxX - minX;
+  const groupH = maxY - minY;
+
+  const targetGroupX = (100 - groupW) / 2;
+  const targetGroupY = (100 - groupH) / 2;
+  const deltaX = targetGroupX - minX;
+  const deltaY = targetGroupY - minY;
+
+  return layers.map((l) => {
+    if (!selSet.has(l.id)) return l;
+    return {
+      ...l,
+      x: axis === 'vertical' ? l.x : Math.round((l.x + deltaX) * 100) / 100,
+      y: axis === 'horizontal' ? l.y : Math.round((l.y + deltaY) * 100) / 100,
+    };
+  });
+}
+
+/**
+ * Flips single or multi-layer selection horizontally or vertically.
+ */
+export function flipSelectedLayers(
+  layers: CanvasLayer[],
+  selectedIds: string[],
+  direction: 'horizontal' | 'vertical'
+): CanvasLayer[] {
+  const selected = layers.filter(
+    (l) => selectedIds.includes(l.id) && !l.locked
+  );
+  if (selected.length === 0) return layers;
+
+  const selSet = new Set(selected.map((l) => l.id));
+
+  if (selected.length === 1) {
+    return layers.map((l) => {
+      if (!selSet.has(l.id)) return l;
+      return direction === 'horizontal'
+        ? { ...l, flipX: !l.flipX }
+        : { ...l, flipY: !l.flipY };
+    });
+  }
+
+  const minX = Math.min(...selected.map((l) => l.x));
+  const maxX = Math.max(...selected.map((l) => l.x + l.width));
+  const minY = Math.min(...selected.map((l) => l.y));
+  const maxY = Math.max(...selected.map((l) => l.y + l.height));
+  const centerX = (minX + maxX) / 2;
+  const centerY = (minY + maxY) / 2;
+
+  return layers.map((l) => {
+    if (!selSet.has(l.id)) return l;
+    if (direction === 'horizontal') {
+      const layerCenterX = l.x + l.width / 2;
+      const mirroredCenterX = centerX - (layerCenterX - centerX);
+      const newX = mirroredCenterX - l.width / 2;
+      return {
+        ...l,
+        x: Math.round(newX * 100) / 100,
+        flipX: !l.flipX,
+      };
+    } else {
+      const layerCenterY = l.y + l.height / 2;
+      const mirroredCenterY = centerY - (layerCenterY - centerY);
+      const newY = mirroredCenterY - l.height / 2;
+      return {
+        ...l,
+        y: Math.round(newY * 100) / 100,
+        flipY: !l.flipY,
+      };
+    }
   });
 }
 

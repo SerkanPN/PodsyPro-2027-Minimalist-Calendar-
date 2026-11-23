@@ -9,6 +9,7 @@ import type {
   AspectRatio,
   BackgroundConfig,
   CalendarLanguage,
+  CustomSpecialDay,
   HolidayPreset,
   StudioState,
   WeekStart,
@@ -46,9 +47,33 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
   onApplyBackgroundToAllMonths,
 }) => {
   const [formatTab, setFormatTab] = useState<'All' | CanvasFormatCategory>('All');
+  const [newDayMonth, setNewDayMonth] = useState<number>(state.selectedMonth);
+  const [newDayDate, setNewDayDate] = useState<number>(1);
+  const [newDayTitle, setNewDayTitle] = useState<string>('');
+  const [newDayColor, setNewDayColor] = useState<string>('#ef4444');
+
   const bgFileRef = useRef<HTMLInputElement>(null);
   const bg = state.months[state.selectedMonth].background;
   const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, 300);
+
+  const handleAddSpecialDay = () => {
+    if (!newDayTitle.trim()) return;
+    const newDay: CustomSpecialDay = {
+      id: `custom-day-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+      month: newDayMonth,
+      day: newDayDate,
+      title: newDayTitle.trim(),
+      color: newDayColor,
+    };
+    const updated = [...(state.customSpecialDays || []), newDay];
+    onUpdateState({ customSpecialDays: updated });
+    setNewDayTitle('');
+  };
+
+  const handleDeleteSpecialDay = (id: string) => {
+    const updated = (state.customSpecialDays || []).filter((d) => d.id !== id);
+    onUpdateState({ customSpecialDays: updated });
+  };
 
   const filteredPresets = useMemo(
     () =>
@@ -183,18 +208,125 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
         </div>
 
         <label className="block">
-          <span className="text-[11px] text-neutral-500 block mb-1">Public Holidays</span>
+          <span className="text-[11px] text-neutral-400 block mb-1">Public Holidays</span>
           <select
             value={state.holidayPreset}
             onChange={(e) =>
               onUpdateState({ holidayPreset: e.target.value as HolidayPreset })
             }
-            className="w-full px-2 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+            className="w-full px-2 py-1.5 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100"
           >
             <option value="us">US Federal Holidays</option>
             <option value="none">No Holidays (Custom Notes Only)</option>
           </select>
         </label>
+      </section>
+
+      {/* Unlimited Custom Special Days */}
+      <section className="pt-3 border-t border-neutral-800 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div>
+            <h3 className="text-xs font-semibold text-neutral-200">
+              Custom Special Days & Events
+            </h3>
+            <p className="text-[10px] text-neutral-400">
+              Add unlimited birthdays, anniversaries, and custom events
+            </p>
+          </div>
+          <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-blue-950/60 border border-blue-800/60 text-blue-300 font-mono">
+            {state.customSpecialDays?.length || 0} Added
+          </span>
+        </div>
+
+        {/* Input Row */}
+        <div className="p-2.5 rounded-xl border border-neutral-700 bg-neutral-800/50 space-y-2">
+          <div className="grid grid-cols-2 gap-1.5">
+            <select
+              value={newDayMonth}
+              onChange={(e) => setNewDayMonth(Number(e.target.value))}
+              aria-label="Special day month"
+              className="w-full px-2 py-1 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100"
+            >
+              {UI_MONTH_NAMES_EN.map((m, i) => (
+                <option key={m} value={i}>
+                  {m}
+                </option>
+              ))}
+            </select>
+            <input
+              type="number"
+              min={1}
+              max={31}
+              value={newDayDate}
+              onChange={(e) =>
+                setNewDayDate(Math.max(1, Math.min(31, Number(e.target.value) || 1)))
+              }
+              aria-label="Special day date"
+              className="w-full px-2 py-1 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100 tabular-nums"
+              placeholder="Day (1-31)"
+            />
+          </div>
+
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={newDayTitle}
+              onChange={(e) => setNewDayTitle(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') handleAddSpecialDay();
+              }}
+              placeholder="Event title (e.g. Birthday, Launch)"
+              className="flex-1 px-2.5 py-1 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100 placeholder:text-neutral-500"
+            />
+            <input
+              type="color"
+              value={newDayColor}
+              onChange={(e) => setNewDayColor(e.target.value)}
+              title="Event Badge Color"
+              className="w-7 h-7 rounded-lg border border-neutral-700 p-0 cursor-pointer shrink-0"
+            />
+            <button
+              type="button"
+              onClick={handleAddSpecialDay}
+              className="px-2.5 py-1 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium shrink-0 transition-colors cursor-pointer"
+            >
+              Add
+            </button>
+          </div>
+        </div>
+
+        {/* List of Added Special Days */}
+        {state.customSpecialDays && state.customSpecialDays.length > 0 && (
+          <div className="max-h-40 overflow-y-auto space-y-1.5 pr-1">
+            {state.customSpecialDays.map((sd) => (
+              <div
+                key={sd.id}
+                className="flex items-center justify-between p-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <span
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: sd.color }}
+                  />
+                  <span className="font-semibold text-neutral-200 text-[11px] shrink-0">
+                    {UI_MONTH_NAMES_EN[sd.month].slice(0, 3)} {sd.day}:
+                  </span>
+                  <span className="text-neutral-300 truncate text-[11px]">
+                    {sd.title}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteSpecialDay(sd.id)}
+                  className="p-1 text-neutral-400 hover:text-red-400 rounded shrink-0 cursor-pointer"
+                  title="Delete special day"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
 
       {/* Aspect Ratio & 40-inch Print Dimensions */}
