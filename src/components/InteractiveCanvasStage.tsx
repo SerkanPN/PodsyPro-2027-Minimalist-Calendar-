@@ -9,11 +9,13 @@ import {
   Unlock,
 } from 'lucide-react';
 import type { BoundingBox, CanvasLayer, SnapGuide, StudioState } from '../types/studio';
+import { computePrintDimensions } from '../utils/dimensions';
 import {
   BRAND_FOOTER_TEXT,
   centerLayersOnCanvas,
   computeSnapPosition,
   distributeLayers,
+  expandGroupSelection,
   flipSelectedLayers,
   getGroupBounds,
   resizeGroupLayers,
@@ -34,6 +36,7 @@ interface InteractiveCanvasStageProps {
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
   onUpdateDayNote: (day: number, text: string) => void;
+  onChangeZoom?: (z: 'fit' | number) => void;
 }
 
 type HandleDir = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -63,7 +66,9 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
   onDuplicateLayer,
   onDeleteLayer,
   onUpdateDayNote,
+  onChangeZoom,
 }) => {
+  const pinchStartRef = useRef<{ dist: number; startZoom: number } | null>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLDivElement>(null);
   const [viewportSize, setViewportSize] = useState({ w: 720, h: 680 });
@@ -81,15 +86,15 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
     const update = () => {
       const isCompact = el.clientWidth < 640;
       setViewportSize({
-        w: Math.max(180, el.clientWidth - (isCompact ? 24 : 48)),
-        h: Math.max(160, el.clientHeight - (isCompact ? 36 : 76)),
+        w: Math.max(180, el.clientWidth - (isCompact ? 32 : 56)),
+        h: Math.max(150, el.clientHeight - (isCompact ? 36 : 52)),
       });
     };
     update();
     const ro = new ResizeObserver(update);
     ro.observe(el);
     return () => ro.disconnect();
-  }, []);
+  }, [selectedLayerIds.length]);
 
   const { canvasW, canvasH } = useMemo(() => {
     const maxW = viewportSize.w;
@@ -411,7 +416,7 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
 
     const activeSel = selectedLayerIds.includes(layer.id)
       ? selectedLayerIds
-      : [layer.id];
+      : expandGroupSelection(monthData.layers, layer.id);
     if (!selectedLayerIds.includes(layer.id)) {
       onSelectLayers(activeSel);
     }
@@ -550,9 +555,48 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
   const blurPx =
     bg.imageBlur > 0 ? (bg.imageBlur / 1000) * Math.min(canvasW, canvasH) : 0;
   const footerSize = Math.max(8, Math.min(canvasW, canvasH) * 0.0155);
+  const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, 300);
+
+  // Ruler ticks in inches (step every 5" for large posters, 1" subticks)
+  const xStep = dims.widthIn > 55 ? 10 : 5;
+  const yStep = dims.heightIn > 55 ? 10 : 5;
+  const xTicks: number[] = [];
+  for (let i = 0; i <= dims.widthIn; i += xStep) xTicks.push(i);
+  const yTicks: number[] = [];
+  for (let i = 0; i <= dims.heightIn; i += yStep) yTicks.push(i);
+
+  const handleTouchStart = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && onChangeZoom) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const curZoom = zoomMode === 'fit' ? 1 : zoomMode;
+      pinchStartRef.current = { dist, startZoom: curZoom };
+    }
+  };
+
+  const handleTouchMove = (e: React.TouchEvent) => {
+    if (e.touches.length === 2 && pinchStartRef.current && onChangeZoom) {
+      const dx = e.touches[0].clientX - e.touches[1].clientX;
+      const dy = e.touches[0].clientY - e.touches[1].clientY;
+      const dist = Math.hypot(dx, dy);
+      const ratio = dist / Math.max(10, pinchStartRef.current.dist);
+      const nextZoom = Math.max(0.35, Math.min(2.5, Math.round(pinchStartRef.current.startZoom * ratio * 100) / 100));
+      onChangeZoom(nextZoom);
+    }
+  };
+
+  const handleTouchEnd = () => {
+    pinchStartRef.current = null;
+  };
 
   return (
-    <div className="flex-1 h-full relative flex flex-col overflow-hidden bg-neutral-950 select-none">
+    <div
+      className="flex-1 h-full relative flex flex-col overflow-hidden bg-neutral-950 select-none"
+      onTouchStart={handleTouchStart}
+      onTouchMove={handleTouchMove}
+      onTouchEnd={handleTouchEnd}
+    >
       <div
         ref={viewportRef}
         onPointerDown={(e) => {
@@ -562,8 +606,63 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
             setEditingTextLayerId(null);
           }
         }}
-        className="flex-1 overflow-auto flex items-center justify-center pt-8 pb-10 px-3 lg:pt-5 lg:pb-14 lg:px-6 relative"
+        className="flex-1 min-h-0 overflow-auto flex items-center justify-center pt-8 pb-4 px-4 lg:pt-8 lg:pb-6 lg:px-8 relative"
       >
+      <div className="relative shrink-0">
+        {/* Top Inch Ruler */}
+        {state.showRulers && (
+          <div
+            data-testid="canvas-ruler-top"
+            className="absolute -top-6 left-0 h-5 bg-neutral-900/95 border border-neutral-700/80 rounded-t-xs overflow-hidden pointer-events-none select-none z-20"
+            style={{ width: `${canvasW}px` }}
+          >
+            {xTicks.map((inch) => {
+              const pct = (inch / dims.widthIn) * 100;
+              const isNearEnd = dims.widthIn - inch < 1.2 && inch !== 0;
+              return (
+                <div
+                  key={`rx-${inch}`}
+                  className="absolute top-0 bottom-0 border-l border-neutral-500/70"
+                  style={{ left: `${pct}%` }}
+                >
+                  {!isNearEnd && (
+                    <span className="text-[9px] font-mono text-neutral-300 pl-0.5 leading-none block pt-0.5">
+                      {inch}&quot;
+                    </span>
+                  )}
+                </div>
+              );
+            })}
+            <span className="absolute right-1 top-0.5 text-[8px] font-mono text-blue-400">
+              {dims.widthIn}&quot;
+            </span>
+          </div>
+        )}
+
+        {/* Left Inch Ruler */}
+        {state.showRulers && (
+          <div
+            data-testid="canvas-ruler-left"
+            className="absolute top-0 -left-6 w-5 bg-neutral-900/95 border border-neutral-700/80 rounded-l-xs overflow-hidden pointer-events-none select-none z-20"
+            style={{ height: `${canvasH}px` }}
+          >
+            {yTicks.map((inch) => {
+              const pct = (inch / dims.heightIn) * 100;
+              return (
+                <div
+                  key={`ry-${inch}`}
+                  className="absolute left-0 right-0 border-t border-neutral-500/70"
+                  style={{ top: `${pct}%` }}
+                >
+                  <span className="text-[8px] font-mono text-neutral-300 pl-0.5 leading-none block pt-0.5">
+                    {inch}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+
       {/* Print Sheet Canvas */}
       <div
         ref={canvasRef}
@@ -648,6 +747,9 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
                 height: `${layer.height}%`,
                 opacity: layer.opacity,
                 mixBlendMode: layer.blendMode,
+                filter: layer.shadowEnabled
+                  ? `drop-shadow(${Math.round(((layer.shadowOffsetX ?? 0) / 1000) * Math.min(canvasW, canvasH))}px ${Math.round(((layer.shadowOffsetY ?? 8) / 1000) * Math.min(canvasW, canvasH))}px ${Math.round(((layer.shadowBlur ?? 18) / 1000) * Math.min(canvasW, canvasH))}px rgba(${parseInt((layer.shadowColor || '#000000').slice(1, 3), 16)}, ${parseInt((layer.shadowColor || '#000000').slice(3, 5), 16)}, ${parseInt((layer.shadowColor || '#000000').slice(5, 7), 16)}, ${layer.shadowOpacity ?? 0.35}))`
+                  : undefined,
                 transform: [
                   layer.rotation !== 0 ? `rotate(${layer.rotation}deg)` : '',
                   layer.flipX || layer.flipY
@@ -834,6 +936,30 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
           )
         )}
 
+        {/* Print Safety Guides (Bleed, Safe Area, Crop Marks) */}
+        {state.showBleed && (
+          <div
+            data-testid="guide-bleed"
+            className="absolute inset-0 pointer-events-none z-45 border-[2px] border-dashed border-rose-500/75"
+            style={{ margin: '1.2%' }}
+          />
+        )}
+        {state.showSafeArea && (
+          <div
+            data-testid="guide-safe-area"
+            className="absolute inset-0 pointer-events-none z-45 border border-dashed border-cyan-400/75"
+            style={{ margin: '3.4%' }}
+          />
+        )}
+        {state.showCropMarks && (
+          <div data-testid="guide-crop-marks" className="absolute inset-0 pointer-events-none z-45">
+            <div className="absolute top-[1.2%] left-[1.2%] w-3 h-3 border-t-2 border-l-2 border-amber-400/90" />
+            <div className="absolute top-[1.2%] right-[1.2%] w-3 h-3 border-t-2 border-r-2 border-amber-400/90" />
+            <div className="absolute bottom-[1.2%] left-[1.2%] w-3 h-3 border-b-2 border-l-2 border-amber-400/90" />
+            <div className="absolute bottom-[1.2%] right-[1.2%] w-3 h-3 border-b-2 border-r-2 border-amber-400/90" />
+          </div>
+        )}
+
         {/* Fixed Uneditable Brand Footer */}
         <div
           data-testid="brand-footer"
@@ -851,50 +977,54 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
           {BRAND_FOOTER_TEXT}
         </div>
       </div>
-
+      </div>
       </div>
 
-      {/* Quick Actions Floating Menu */}
-      <QuickActionsMenu
-        selectedLayers={selectedLayers}
-        onCenterOnCanvas={(axis) => {
-          if (selectedLayerIds.length === 0) return;
-          const next = centerLayersOnCanvas(monthData.layers, selectedLayerIds, axis);
-          onCommitLayers(next);
-        }}
-        onFlipHorizontally={() => {
-          if (selectedLayerIds.length === 0) return;
-          const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'horizontal');
-          onCommitLayers(next);
-        }}
-        onFlipVertically={() => {
-          if (selectedLayerIds.length === 0) return;
-          const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'vertical');
-          onCommitLayers(next);
-        }}
-        onDistributeEvenlyCanvas={(axis) => {
-          if (selectedLayerIds.length === 0) return;
-          const next = distributeLayers(monthData.layers, selectedLayerIds, axis, 'canvas');
-          onCommitLayers(next);
-        }}
-        onToggleLock={() => {
-          if (selectedLayerIds.length === 0) return;
-          const anyUnlocked = selectedLayers.some((l) => !l.locked);
-          const selSet = new Set(selectedLayerIds);
-          const next = monthData.layers.map((l) =>
-            selSet.has(l.id) ? { ...l, locked: anyUnlocked } : l
-          );
-          onCommitLayers(next);
-        }}
-        onDuplicate={() => {
-          if (selectedLayerIds.length === 0) return;
-          selectedLayerIds.forEach((id) => onDuplicateLayer(id));
-        }}
-        onDelete={() => {
-          if (selectedLayerIds.length === 0) return;
-          selectedLayerIds.forEach((id) => onDeleteLayer(id));
-        }}
-      />
+      {/* Quick Actions Bar (docked below viewport so it never covers canvas footer) */}
+      {selectedLayers.length > 0 && (
+        <div className="shrink-0 py-1.5 px-2 bg-neutral-950/95 border-t border-neutral-900 flex justify-center">
+          <QuickActionsMenu
+            selectedLayers={selectedLayers}
+            onCenterOnCanvas={(axis) => {
+              if (selectedLayerIds.length === 0) return;
+              const next = centerLayersOnCanvas(monthData.layers, selectedLayerIds, axis);
+              onCommitLayers(next);
+            }}
+            onFlipHorizontally={() => {
+              if (selectedLayerIds.length === 0) return;
+              const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'horizontal');
+              onCommitLayers(next);
+            }}
+            onFlipVertically={() => {
+              if (selectedLayerIds.length === 0) return;
+              const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'vertical');
+              onCommitLayers(next);
+            }}
+            onDistributeEvenlyCanvas={(axis) => {
+              if (selectedLayerIds.length === 0) return;
+              const next = distributeLayers(monthData.layers, selectedLayerIds, axis, 'canvas');
+              onCommitLayers(next);
+            }}
+            onToggleLock={() => {
+              if (selectedLayerIds.length === 0) return;
+              const anyUnlocked = selectedLayers.some((l) => !l.locked);
+              const selSet = new Set(selectedLayerIds);
+              const next = monthData.layers.map((l) =>
+                selSet.has(l.id) ? { ...l, locked: anyUnlocked } : l
+              );
+              onCommitLayers(next);
+            }}
+            onDuplicate={() => {
+              if (selectedLayerIds.length === 0) return;
+              selectedLayerIds.forEach((id) => onDuplicateLayer(id));
+            }}
+            onDelete={() => {
+              if (selectedLayerIds.length === 0) return;
+              selectedLayerIds.forEach((id) => onDeleteLayer(id));
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 };

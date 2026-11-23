@@ -15,7 +15,13 @@ export type BlendMode =
   | 'screen'
   | 'overlay'
   | 'darken'
-  | 'lighten';
+  | 'lighten'
+  | 'color-dodge'
+  | 'color-burn'
+  | 'hard-light'
+  | 'soft-light'
+  | 'difference'
+  | 'exclusion';
 
 export type ColorRole = 'title' | 'ink' | 'accent' | 'custom';
 
@@ -48,6 +54,7 @@ export interface CanvasLayer {
   id: string;
   kind: LayerKind;
   name: string;
+  groupId?: string;
   x: number; // % of canvas width (0-100)
   y: number; // % of canvas height (0-100)
   width: number; // % of canvas width (1-100)
@@ -58,6 +65,14 @@ export interface CanvasLayer {
   locked: boolean;
   opacity: number; // 0..1
   blendMode: BlendMode;
+
+  // Drop Shadow controls
+  shadowEnabled?: boolean;
+  shadowColor?: string;
+  shadowBlur?: number; // px relative to 1000px base
+  shadowOffsetX?: number;
+  shadowOffsetY?: number;
+  shadowOpacity?: number;
 
   // Color (per-month when bound to palette role)
   colorRole: ColorRole;
@@ -184,9 +199,22 @@ export interface CustomSpecialDay {
   month: number; // 0..11
   day: number; // 1..31
   title: string;
+  emoji?: string; // optional emoji or short symbol
   color?: string; // hex color badge
   stickerId?: string; // optional sticker icon
   isAnnual?: boolean; // repeats every year
+}
+
+export interface ListingSettings {
+  shopName: string;
+  licenseNote: string;
+  fileFormats: string;
+  dpi: number;
+}
+
+export interface MockupCustomConfig {
+  included: boolean;
+  monthIndex: number;
 }
 
 export interface StudioState {
@@ -200,12 +228,19 @@ export interface StudioState {
   aspectRatio: AspectRatio;
   autoReflow: boolean;
   snapEnabled: boolean;
+  showRulers?: boolean;
+  showBleed?: boolean;
+  showCropMarks?: boolean;
+  showSafeArea?: boolean;
+  showWeekNumbers?: boolean;
   activePaletteId: string;
   months: MonthData[]; // 12 months
   dayNotes: Record<string, string>; // key: `${year}-${month}-${day}`
   customSpecialDays?: CustomSpecialDay[]; // Unlimited user-added special days
   titleFormat: 'short' | 'full'; // JAN vs JANUARY
   customSwatches?: string[];
+  listingSettings?: ListingSettings;
+  mockupConfigs?: Record<string, MockupCustomConfig>;
 }
 
 export type AlignMode =

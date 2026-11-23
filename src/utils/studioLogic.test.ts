@@ -378,3 +378,189 @@ test('keyboard shortcut helpers toggle grid visibility, lock state, and cycle H/
   assert.equal(v3.mode, 'bottom');
   assert.equal(v3.layers.find((l) => l.id === 'layer-year-label')!.y, Math.round((100 - yrH) * 100) / 100);
 });
+
+import { getISOWeekNumber } from './calendarMath';
+import {
+  bulkDeleteSpecialDays,
+  bulkUpdateSpecialDays,
+  exportSpecialDaysCsv,
+  exportSpecialDaysIcs,
+  exportSpecialDaysJson,
+  importSpecialDaysCsv,
+  importSpecialDaysJson,
+} from './specialDays';
+import {
+  batchRenameLayers,
+  centerLayersOnCanvas,
+  expandGroupSelection,
+  flipSelectedLayers,
+  groupSelectedLayers,
+  ungroupSelectedLayers,
+} from './layoutEngine';
+import { extractPaletteFromImageData } from './paletteExtractor';
+import { generateCalendarSpecText } from './specTextGenerator';
+import type { CustomSpecialDay, StudioState } from '../types/studio';
+
+test('ISO week numbers and worldwide holidays compute accurately', () => {
+  // Jan 4, 2027 is Monday of ISO Week 1; Jan 1, 2027 (Fri) is Week 53 of 2026
+  assert.equal(getISOWeekNumber(2027, 0, 1), 53);
+  assert.equal(getISOWeekNumber(2027, 0, 4), 1);
+  assert.equal(getISOWeekNumber(2027, 11, 30), 52);
+
+  const usPlusWorld = getHolidaysForYear(2027, 'us');
+  assert.equal(usPlusWorld['1-14'], 'Valentine’s Day');
+  assert.equal(usPlusWorld['2-8'], 'International Women’s Day');
+  assert.equal(usPlusWorld['3-22'], 'Earth Day');
+  assert.equal(usPlusWorld['4-1'], 'International Workers’ Day');
+  assert.equal(usPlusWorld['11-31'], 'New Year’s Eve');
+});
+
+test('specialDays supports bulk edit/delete, CSV, JSON, and ICS roundtrips', () => {
+  const days: CustomSpecialDay[] = [
+    { id: 'd1', month: 0, day: 15, title: 'Mom Birthday', emoji: '🎂', color: '#ec4899', isAnnual: true },
+    { id: 'd2', month: 5, day: 20, title: 'Summer Gala, VIP', emoji: '🎉', color: '#3b82f6', isAnnual: false },
+    { id: 'd3', month: 11, day: 1, title: 'Studio Launch', emoji: '🏆', color: '#f59e0b', isAnnual: true },
+  ];
+
+  const updated = bulkUpdateSpecialDays(days, ['d1', 'd2'], { color: '#10b981', isAnnual: true });
+  assert.equal(updated[0].color, '#10b981');
+  assert.equal(updated[1].isAnnual, true);
+  assert.equal(updated[2].color, '#f59e0b');
+
+  const remaining = bulkDeleteSpecialDays(updated, ['d2']);
+  assert.equal(remaining.length, 2);
+  assert.deepEqual(remaining.map((d) => d.id), ['d1', 'd3']);
+
+  const csv = exportSpecialDaysCsv(days);
+  const parsedCsv = importSpecialDaysCsv(csv);
+  assert.equal(parsedCsv.length, 3);
+  assert.equal(parsedCsv[1].title, 'Summer Gala, VIP');
+  assert.equal(parsedCsv[1].month, 5);
+  assert.equal(parsedCsv[1].isAnnual, false);
+
+  const json = exportSpecialDaysJson(days);
+  const parsedJson = importSpecialDaysJson(json);
+  assert.equal(parsedJson.length, 3);
+  assert.equal(parsedJson[0].emoji, '🎂');
+
+  const ics = exportSpecialDaysIcs(days, 2027);
+  assert.ok(ics.includes('BEGIN:VCALENDAR'));
+  assert.ok(ics.includes('DTSTART;VALUE=DATE:20270115'));
+  assert.ok(ics.includes('RRULE:FREQ=YEARLY'));
+  assert.ok(ics.includes('SUMMARY:🎂 Mom Birthday'));
+});
+
+test('layoutEngine supports group/ungroup/expand, batch rename, center, flip, and canvas distribute', () => {
+  const base = createDefaultLayers(ORIGINAL_RETRO_MONTHS[0], 611, 805);
+  const { layers: grouped, groupId } = groupSelectedLayers(base, ['layer-month-title', 'layer-year-label']);
+  assert.ok(groupId);
+  const expanded = expandGroupSelection(grouped, 'layer-month-title');
+  assert.deepEqual(expanded.sort(), ['layer-month-title', 'layer-year-label']);
+
+  const ungrouped = ungroupSelectedLayers(grouped, ['layer-month-title']);
+  assert.deepEqual(expandGroupSelection(ungrouped, 'layer-month-title'), ['layer-month-title']);
+
+  const renamed = batchRenameLayers(base, ['layer-month-title', 'layer-year-label'], 'Header - ', ' v2', true);
+  assert.equal(renamed.find((l) => l.id === 'layer-month-title')!.name, 'Header - Month Title v2 1');
+  assert.equal(renamed.find((l) => l.id === 'layer-year-label')!.name, 'Header - Year Label v2 2');
+
+  const centered = centerLayersOnCanvas(base, ['layer-year-label'], 'both');
+  const yr = centered.find((l) => l.id === 'layer-year-label')!;
+  assert.equal(yr.x, Math.round(((100 - yr.width) / 2) * 100) / 100);
+  assert.equal(yr.y, Math.round(((100 - yr.height) / 2) * 100) / 100);
+
+  const flippedH = flipSelectedLayers(base, ['layer-year-label'], 'horizontal');
+  assert.equal(flippedH.find((l) => l.id === 'layer-year-label')!.flipX, true);
+  const flippedV = flipSelectedLayers(flippedH, ['layer-year-label'], 'vertical');
+  assert.equal(flippedV.find((l) => l.id === 'layer-year-label')!.flipY, true);
+
+  const canvasDist = distributeLayers(
+    [
+      { ...base[0], id: 'x1', x: 5, width: 10 },
+      { ...base[1], id: 'x2', x: 60, width: 10 },
+    ],
+    ['x1', 'x2'],
+    'horizontal',
+    'canvas'
+  );
+  // Available space across 3.5..96.5 is 93, minus 20 = 73, gap = 73/3 = 24.333...
+  assert.ok(canvasDist[0].x > 27 && canvasDist[0].x < 28);
+  assert.ok(canvasDist[1].x > 62 && canvasDist[1].x < 63);
+});
+
+test('paletteExtractor extracts cohesive bg, title, ink, and accent colors from RGBA buffer', () => {
+  // Construct 40 pixels: 25 warm cream, 10 crimson, 5 deep charcoal
+  const rgba = new Uint8ClampedArray(40 * 4);
+  for (let i = 0; i < 40; i++) {
+    const off = i * 4;
+    if (i < 25) {
+      rgba[off] = 242; rgba[off + 1] = 232; rgba[off + 2] = 213; rgba[off + 3] = 255;
+    } else if (i < 35) {
+      rgba[off] = 185; rgba[off + 1] = 52; rgba[off + 2] = 41; rgba[off + 3] = 255;
+    } else {
+      rgba[off] = 30; rgba[off + 1] = 28; rgba[off + 2] = 26; rgba[off + 3] = 255;
+    }
+  }
+  const { theme, swatches } = extractPaletteFromImageData(rgba);
+  assert.ok(theme.bg.startsWith('#'));
+  assert.ok(theme.title.startsWith('#'));
+  assert.ok(theme.ink.startsWith('#'));
+  assert.ok(theme.accent.startsWith('#'));
+  assert.ok(swatches.length >= 2);
+});
+
+test('specTextGenerator includes Etsy template, 12 month lines, shop name, and layer specs', () => {
+  const mockState: StudioState = {
+    year: 2027,
+    selectedMonth: 0,
+    viewMode: 'editor',
+    language: 'en',
+    weekStart: 0,
+    weekdayFormat: 'short',
+    holidayPreset: 'us',
+    aspectRatio: { id: '2-3', label: 'Poster 2:3', w: 2, h: 3, category: 'Poster' },
+    autoReflow: true,
+    snapEnabled: true,
+    showWeekNumbers: true,
+    activePaletteId: COLOR_PALETTES[0].id,
+    titleFormat: 'short',
+    dayNotes: {},
+    customSpecialDays: [
+      { id: 's1', month: 2, day: 10, title: 'Studio Gala', emoji: '🎉', color: '#ec4899', isAnnual: true },
+    ],
+    listingSettings: {
+      shopName: 'podsy.etsy.com',
+      licenseNote: 'Personal print license only.',
+      fileFormats: 'PNG, JPEG, PDF & SVG',
+      dpi: 300,
+    },
+    months: ORIGINAL_RETRO_MONTHS.map((t) => ({
+      theme: { ...t },
+      background: {
+        color: t.bg,
+        imageFit: 'cover',
+        imageOpacity: 1,
+        imageBlur: 0,
+        imageScale: 1,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+        overlayColor: '#000000',
+        overlayOpacity: 0,
+      },
+      layers: createDefaultLayers(t, 2, 3),
+    })),
+  };
+
+  const txt = generateCalendarSpecText(mockState);
+  assert.ok(txt.includes('TITLE:'));
+  assert.ok(txt.includes('TAGS (13):'));
+  assert.ok(txt.includes('✦ MONTH BY MONTH ✦'));
+  assert.ok(txt.includes('Thank you for supporting podsy.etsy.com!'));
+  assert.ok(txt.includes('Personal print license only.'));
+  assert.ok(txt.includes('1 personal special days added'));
+  assert.ok(txt.includes('JANUARY 2027 (31 Days)'));
+  assert.ok(txt.includes('DECEMBER 2027 (31 Days)'));
+  assert.ok(txt.includes('blend=normal'));
+  assert.ok(txt.includes('musicposter.shop'));
+});
+

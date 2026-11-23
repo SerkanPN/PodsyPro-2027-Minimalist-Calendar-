@@ -1,18 +1,19 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Check,
+  CheckSquare,
   Download,
   Eye,
   FileText,
   Image as ImageIcon,
-  Layers,
-  Sparkles,
+  Square,
   X,
 } from 'lucide-react';
-import type { StudioState } from '../types/studio';
+import type { MockupCustomConfig, StudioState } from '../types/studio';
+import { UI_MONTH_NAMES_EN } from '../utils/calendarMath';
 import {
   MOCKUP_DEFINITIONS,
   exportAllMockupsZip,
+  preloadStateImages,
   renderMockupCanvas,
   type MockupCategory,
   type MockupDefinition,
@@ -22,6 +23,8 @@ import { downloadTextFile, generateCalendarSpecText } from '../utils/specTextGen
 interface MockupStudioProps {
   state: StudioState;
   onBackToEditor: () => void;
+  onUpdateMockupConfig?: (id: string, patch: Partial<MockupCustomConfig>) => void;
+  onSetAllMockupsIncluded?: (included: boolean) => void;
 }
 
 const CATEGORIES: ('All' | MockupCategory)[] = [
@@ -36,7 +39,8 @@ const CATEGORIES: ('All' | MockupCategory)[] = [
 
 export const MockupStudio: React.FC<MockupStudioProps> = ({
   state,
-  onBackToEditor,
+  onUpdateMockupConfig,
+  onSetAllMockupsIncluded,
 }) => {
   const [selectedCategory, setSelectedCategory] = useState<'All' | MockupCategory>('All');
   const [activePreviewDef, setActivePreviewDef] = useState<MockupDefinition | null>(null);
@@ -45,6 +49,19 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
   const [exportingZip, setExportingZip] = useState(false);
   const [zipProgress, setZipProgress] = useState(0);
   const [thumbUrls, setThumbUrls] = useState<Record<string, string>>({});
+
+  const getConfig = (def: MockupDefinition): MockupCustomConfig => {
+    const saved = state.mockupConfigs?.[def.id];
+    return {
+      included: saved ? saved.included !== false : true,
+      monthIndex: saved?.monthIndex ?? def.monthIndex,
+    };
+  };
+
+  const includedCount = useMemo(
+    () => MOCKUP_DEFINITIONS.filter((d) => getConfig(d).included).length,
+    [state.mockupConfigs]
+  );
 
   const filteredDefs = useMemo(
     () =>
@@ -58,19 +75,19 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
   useEffect(() => {
     let isMounted = true;
     const generateThumbs = async () => {
-      const generated: Record<string, string> = {};
+      const images = await preloadStateImages(state);
       for (const def of MOCKUP_DEFINITIONS) {
         if (!isMounted) break;
         try {
-          const fullCv = await renderMockupCanvas(state, def);
-          // Scale down to 400x500 for fast lightweight gallery rendering
+          const monthIdx = state.mockupConfigs?.[def.id]?.monthIndex ?? def.monthIndex;
+          const fullCv = await renderMockupCanvas(state, def, monthIdx, images);
           const thumbCv = document.createElement('canvas');
           thumbCv.width = 400;
           thumbCv.height = 500;
           const tctx = thumbCv.getContext('2d');
           tctx?.drawImage(fullCv, 0, 0, 400, 500);
-          generated[def.id] = thumbCv.toDataURL('image/jpeg', 0.85);
-          if (isMounted) setThumbUrls((prev) => ({ ...prev, [def.id]: generated[def.id] }));
+          const url = thumbCv.toDataURL('image/jpeg', 0.85);
+          if (isMounted) setThumbUrls((prev) => ({ ...prev, [def.id]: url }));
         } catch {
           // ignore error
         }
@@ -86,7 +103,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
     setActivePreviewDef(def);
     setLoadingPreview(true);
     try {
-      const cv = await renderMockupCanvas(state, def);
+      const cfg = getConfig(def);
+      const cv = await renderMockupCanvas(state, def, cfg.monthIndex);
       setPreviewDataUrl(cv.toDataURL('image/jpeg', 0.95));
     } catch {
       // ignore
@@ -96,30 +114,39 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
   };
 
   const handleDownloadSingle = async (def: MockupDefinition) => {
-    const cv = await renderMockupCanvas(state, def);
-    cv.toBlob((blob) => {
-      if (!blob) return;
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `podsypro-${state.year}-${def.id}-2000x2500px.jpg`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-    }, 'image/jpeg', 0.95);
+    const cfg = getConfig(def);
+    const cv = await renderMockupCanvas(state, def, cfg.monthIndex);
+    cv.toBlob(
+      (blob) => {
+        if (!blob) return;
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${def.id.replace(/^mockup-/, '')}-2000x2500px.jpg`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+      },
+      'image/jpeg',
+      0.95
+    );
   };
 
-  const handleDownloadAllZip = async () => {
-    if (exportingZip) return;
+  const handleDownloadSelectedZip = async () => {
+    if (exportingZip || includedCount === 0) return;
     setExportingZip(true);
     setZipProgress(5);
     try {
-      const zipBlob = await exportAllMockupsZip(state, (pct) => setZipProgress(pct));
+      const zipBlob = await exportAllMockupsZip(
+        state,
+        (pct) => setZipProgress(pct),
+        state.mockupConfigs
+      );
       const url = URL.createObjectURL(zipBlob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `podsypro-${state.year}-all-20-mockups-2000x2500px.zip`;
+      a.download = `podsypro-${state.year}-${includedCount}-mockups-2000x2500px.zip`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
@@ -133,7 +160,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
 
   const handleDownloadSpec = () => {
     const txt = generateCalendarSpecText(state);
-    downloadTextFile(txt, `podsypro-${state.year}-calendar-specification.txt`);
+    downloadTextFile(txt, `podsypro-${state.year}-listing-and-specs.txt`);
   };
 
   return (
@@ -146,32 +173,57 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
               20 Ready High-Resolution Mockups (2000×2500 px)
             </h1>
             <span className="px-2 py-0.5 rounded-full bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[11px] font-semibold">
-              4:5 Ratio · 300 DPI Ready
+              Etsy Marketplace Ready · {includedCount}/20 Selected
             </span>
           </div>
           <p className="text-xs text-neutral-400 mt-0.5">
-            Photorealistic architectural rooms, framed gallery walls, macro details, and editorial infographics.
+            Tick mockups to include in ZIP, customize each mockup&apos;s featured month, and inspect 2000×2500 px details.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {onSetAllMockupsIncluded && (
+            <div className="flex items-center rounded-lg border border-neutral-700 bg-neutral-800 p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => onSetAllMockupsIncluded(true)}
+                className="px-2 py-1 rounded hover:bg-neutral-700 text-neutral-200"
+              >
+                Select All
+              </button>
+              <button
+                type="button"
+                onClick={() => onSetAllMockupsIncluded(false)}
+                className="px-2 py-1 rounded hover:bg-neutral-700 text-neutral-400 hover:text-neutral-200"
+              >
+                None
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleDownloadSpec}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-xs font-medium text-neutral-200 transition-colors"
           >
             <FileText className="w-3.5 h-3.5 text-blue-400" />
-            <span>Download Spec (.txt)</span>
+            <span>Listing & Spec (.txt)</span>
           </button>
 
           <button
             type="button"
-            disabled={exportingZip}
-            onClick={handleDownloadAllZip}
+            disabled={exportingZip || includedCount === 0}
+            onClick={handleDownloadSelectedZip}
             className="flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-xs font-semibold text-white shadow-sm transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
-            <span>{exportingZip ? `Exporting (${zipProgress}%)...` : 'Download All 20 Mockups (ZIP)'}</span>
+            <span>
+              {exportingZip
+                ? `Exporting (${zipProgress}%)...`
+                : includedCount === 20
+                ? 'Download All 20 Mockups (ZIP)'
+                : `Download Selected (${includedCount}) ZIP`}
+            </span>
           </button>
         </div>
       </div>
@@ -199,10 +251,21 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
         <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
           {filteredDefs.map((def) => {
             const thumbUrl = thumbUrls[def.id];
+            const cfg = getConfig(def);
+            const supportsMonthPick =
+              def.category !== 'Multi-Month' &&
+              def.id !== 'mockup-18-infographic-languages' &&
+              def.id !== 'mockup-19-infographic-palettes' &&
+              def.id !== 'mockup-20-infographic-features';
+
             return (
               <div
                 key={def.id}
-                className="group rounded-2xl border border-neutral-800 bg-neutral-900 overflow-hidden hover:border-neutral-700 transition-all shadow-md flex flex-col"
+                className={`group rounded-2xl border bg-neutral-900 overflow-hidden transition-all shadow-md flex flex-col ${
+                  cfg.included
+                    ? 'border-neutral-700 hover:border-blue-500/60'
+                    : 'border-neutral-800/60 opacity-65'
+                }`}
               >
                 <div
                   onClick={() => handleOpenPreview(def)}
@@ -238,9 +301,30 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
 
                 <div className="p-3.5 flex-1 flex flex-col justify-between gap-2 border-t border-neutral-800/80">
                   <div>
-                    <span className="text-[10px] font-mono text-blue-400 uppercase tracking-wider block mb-0.5">
-                      {def.category}
-                    </span>
+                    <div className="flex items-center justify-between gap-2 mb-1">
+                      <span className="text-[10px] font-mono text-blue-400 uppercase tracking-wider truncate">
+                        {def.category}
+                      </span>
+                      {onUpdateMockupConfig && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onUpdateMockupConfig(def.id, { included: !cfg.included });
+                          }}
+                          aria-label={`Include ${def.title} in ZIP`}
+                          title={cfg.included ? 'Included in ZIP (click to exclude)' : 'Excluded from ZIP (click to include)'}
+                          className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-neutral-800/90 border border-neutral-700 text-[10px] text-neutral-300 hover:border-blue-500 shrink-0"
+                        >
+                          {cfg.included ? (
+                            <CheckSquare className="w-3.5 h-3.5 text-blue-400" />
+                          ) : (
+                            <Square className="w-3.5 h-3.5 text-neutral-500" />
+                          )}
+                          <span>ZIP</span>
+                        </button>
+                      )}
+                    </div>
                     <h3 className="text-xs font-semibold text-neutral-100 leading-tight">
                       {def.title}
                     </h3>
@@ -249,10 +333,27 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
                     </p>
                   </div>
 
-                  <div className="flex items-center justify-between pt-2 border-t border-neutral-800/60">
-                    <span className="text-[10px] font-mono tabular-nums text-neutral-500">
-                      2000 × 2500 px
-                    </span>
+                  <div className="flex items-center justify-between gap-2 pt-2 border-t border-neutral-800/60">
+                    {supportsMonthPick && onUpdateMockupConfig ? (
+                      <select
+                        value={cfg.monthIndex}
+                        aria-label={`Featured month for ${def.title}`}
+                        onChange={(e) =>
+                          onUpdateMockupConfig(def.id, { monthIndex: Number(e.target.value) })
+                        }
+                        className="px-1.5 py-1 rounded bg-neutral-800 border border-neutral-700 text-[11px] text-neutral-200"
+                      >
+                        {UI_MONTH_NAMES_EN.map((mName, idx) => (
+                          <option key={mName} value={idx}>
+                            {mName}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="text-[10px] font-mono tabular-nums text-neutral-500">
+                        2000 × 2500 px
+                      </span>
+                    )}
                     <button
                       type="button"
                       onClick={() => handleDownloadSingle(def)}
@@ -296,11 +397,12 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white"
                 >
                   <Download className="w-3.5 h-3.5" />
-                  <span>Download Full Resolution (2000×2500 px)</span>
+                  <span>Download 2000×2500 px</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setActivePreviewDef(null)}
+                  aria-label="Close mockup preview"
                   className="p-1.5 rounded-lg text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800"
                 >
                   <X className="w-4 h-4" />

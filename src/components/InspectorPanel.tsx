@@ -52,7 +52,79 @@ const BLEND_MODES: { value: BlendMode; label: string }[] = [
   { value: 'overlay', label: 'Overlay' },
   { value: 'darken', label: 'Darken' },
   { value: 'lighten', label: 'Lighten' },
+  { value: 'color-dodge', label: 'Color Dodge' },
+  { value: 'color-burn', label: 'Color Burn' },
+  { value: 'hard-light', label: 'Hard Light' },
+  { value: 'soft-light', label: 'Soft Light' },
+  { value: 'difference', label: 'Difference' },
+  { value: 'exclusion', label: 'Exclusion' },
 ];
+
+const OpacityHistogram: React.FC<{ layers: CanvasLayer[]; selectedIds: string[] }> = ({
+  layers,
+  selectedIds,
+}) => {
+  const bins = [0, 0, 0, 0, 0]; // 0-20, 21-40, 41-60, 61-80, 81-100%
+  const target = layers.length > 1 ? layers : [];
+  target.forEach((l) => {
+    const pct = Math.max(0, Math.min(100, Math.round(l.opacity * 100)));
+    const idx = Math.min(4, Math.floor(pct / 20.01));
+    bins[idx] += 1;
+  });
+  const maxBin = Math.max(1, ...bins);
+  const binLabels = ['0–20%', '21–40%', '41–60%', '61–80%', '81–100%'];
+  const avgPct =
+    target.length > 0
+      ? Math.round((target.reduce((s, l) => s + l.opacity, 0) / target.length) * 100)
+      : 100;
+
+  return (
+    <div
+      data-testid="opacity-histogram"
+      className="p-2 rounded-lg border border-neutral-800 bg-neutral-950/70 space-y-1.5"
+    >
+      <div className="flex items-center justify-between text-[10px]">
+        <span className="font-semibold text-neutral-400 uppercase tracking-wider">
+          Opacity Distribution ({target.length} {target.length === 1 ? 'layer' : 'layers'})
+        </span>
+        <span className="font-mono text-blue-400">Avg {avgPct}%</span>
+      </div>
+      <div className="flex items-end gap-1 h-9 px-0.5">
+        {bins.map((count, i) => {
+          const heightPct = count > 0 ? Math.max(18, Math.round((count / maxBin) * 100)) : 8;
+          const hasSelectedInBin = target.some((l) => {
+            if (!selectedIds.includes(l.id)) return false;
+            const pct = Math.max(0, Math.min(100, Math.round(l.opacity * 100)));
+            return Math.min(4, Math.floor(pct / 20.01)) === i;
+          });
+          return (
+            <div
+              key={i}
+              title={`${binLabels[i]}: ${count} layer(s)`}
+              className="flex-1 flex flex-col items-center justify-end h-full"
+            >
+              <div
+                className={`w-full rounded-t-xs transition-all ${
+                  hasSelectedInBin
+                    ? 'bg-blue-500'
+                    : count > 0
+                    ? 'bg-neutral-600'
+                    : 'bg-neutral-800/70'
+                }`}
+                style={{ height: `${heightPct}%` }}
+              />
+            </div>
+          );
+        })}
+      </div>
+      <div className="flex justify-between text-[9px] font-mono text-neutral-500">
+        <span>0%</span>
+        <span>50%</span>
+        <span>100%</span>
+      </div>
+    </div>
+  );
+};
 
 export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   state,
@@ -305,6 +377,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               className="w-full accent-blue-600"
             />
           </div>
+
+          <OpacityHistogram layers={selectedLayers} selectedIds={selectedIds} />
         </section>
 
         <div className="space-y-1.5 pt-2 border-t border-neutral-200 dark:border-neutral-800">
@@ -479,6 +553,96 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             }
             className="w-full accent-blue-600"
           />
+        </div>
+
+        {/* Opacity Distribution Mini Histogram */}
+        <OpacityHistogram layers={allLayers} selectedIds={[layer.id]} />
+
+        {/* Drop Shadow Controls */}
+        <div className="pt-2 border-t border-neutral-800/80 space-y-2">
+          <label className="flex items-center justify-between text-xs text-neutral-200 cursor-pointer">
+            <span className="font-medium">Drop Shadow</span>
+            <input
+              type="checkbox"
+              checked={Boolean(layer.shadowEnabled)}
+              onChange={(e) =>
+                update({
+                  shadowEnabled: e.target.checked,
+                  shadowColor: layer.shadowColor ?? '#000000',
+                  shadowBlur: layer.shadowBlur ?? 18,
+                  shadowOffsetX: layer.shadowOffsetX ?? 0,
+                  shadowOffsetY: layer.shadowOffsetY ?? 8,
+                  shadowOpacity: layer.shadowOpacity ?? 0.35,
+                })
+              }
+              className="accent-blue-500"
+            />
+          </label>
+
+          {layer.shadowEnabled && (
+            <div className="p-2 rounded-lg bg-neutral-950/70 border border-neutral-800 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-neutral-400">Shadow Color</span>
+                <div className="flex items-center gap-1.5">
+                  <input
+                    type="color"
+                    value={layer.shadowColor || '#000000'}
+                    onChange={(e) => update({ shadowColor: e.target.value })}
+                    aria-label="Shadow color"
+                    className="w-6 h-5 rounded border border-neutral-700 p-0 cursor-pointer"
+                  />
+                  <span className="text-[10px] font-mono text-neutral-300">
+                    {Math.round((layer.shadowOpacity ?? 0.35) * 100)}%
+                  </span>
+                </div>
+              </div>
+              <div className="grid grid-cols-3 gap-1.5">
+                <label className="block">
+                  <span className="text-[10px] text-neutral-500 block">Blur</span>
+                  <input
+                    type="number"
+                    min={0}
+                    max={80}
+                    value={layer.shadowBlur ?? 18}
+                    onChange={(e) => update({ shadowBlur: Number(e.target.value) || 0 })}
+                    className="w-full px-1.5 py-0.5 text-[11px] font-mono rounded border border-neutral-700 bg-neutral-800 text-neutral-100"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] text-neutral-500 block">Offset X</span>
+                  <input
+                    type="number"
+                    min={-50}
+                    max={50}
+                    value={layer.shadowOffsetX ?? 0}
+                    onChange={(e) => update({ shadowOffsetX: Number(e.target.value) || 0 })}
+                    className="w-full px-1.5 py-0.5 text-[11px] font-mono rounded border border-neutral-700 bg-neutral-800 text-neutral-100"
+                  />
+                </label>
+                <label className="block">
+                  <span className="text-[10px] text-neutral-500 block">Offset Y</span>
+                  <input
+                    type="number"
+                    min={-50}
+                    max={50}
+                    value={layer.shadowOffsetY ?? 8}
+                    onChange={(e) => update({ shadowOffsetY: Number(e.target.value) || 0 })}
+                    className="w-full px-1.5 py-0.5 text-[11px] font-mono rounded border border-neutral-700 bg-neutral-800 text-neutral-100"
+                  />
+                </label>
+              </div>
+              <input
+                type="range"
+                min={0.05}
+                max={1}
+                step={0.05}
+                aria-label="Shadow opacity"
+                value={layer.shadowOpacity ?? 0.35}
+                onChange={(e) => update({ shadowOpacity: Number(e.target.value) })}
+                className="w-full accent-blue-600"
+              />
+            </div>
+          )}
         </div>
       </section>
 

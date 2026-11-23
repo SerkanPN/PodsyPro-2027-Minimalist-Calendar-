@@ -1,7 +1,7 @@
 import JSZip from 'jszip';
 import type {
   CanvasLayer,
-  MonthData,
+  MockupCustomConfig,
   StudioState,
 } from '../types/studio';
 import {
@@ -12,15 +12,86 @@ import {
   getDaysInMonth,
   getFirstColumnOffset,
   getHolidaysForYear,
+  getISOWeekNumber,
   getMoonPhaseAt,
-  getOffsetMonthYear,
   getWeekdayLabels,
 } from './calendarMath';
 import { computePrintDimensions } from './dimensions';
-import { getFontCssStack } from './fonts';
+import { ensureFontLoaded, getFontCssStack } from './fonts';
 import { BRAND_FOOTER_TEXT } from './layoutEngine';
 import { COLOR_PALETTES } from './palettes';
-import { getStickerById } from './stickers';
+import { DEFAULT_LISTING_SETTINGS } from './specTextGenerator';
+import { stickerToDataUri } from './stickers';
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = (hex || '#000000').replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+let cachedPaperPattern: CanvasPattern | null = null;
+function getPaperGrainPattern(ctx: CanvasRenderingContext2D): CanvasPattern | null {
+  if (cachedPaperPattern) return cachedPaperPattern;
+  if (typeof document === 'undefined') return null;
+  const tile = document.createElement('canvas');
+  tile.width = 64;
+  tile.height = 64;
+  const tctx = tile.getContext('2d');
+  if (!tctx) return null;
+  const img = tctx.createImageData(64, 64);
+  for (let i = 0; i < img.data.length; i += 4) {
+    const v = 128 + ((i * 73) % 35) - 17;
+    img.data[i] = v;
+    img.data[i + 1] = v;
+    img.data[i + 2] = v;
+    img.data[i + 3] = 14;
+  }
+  tctx.putImageData(img, 0, 0);
+  cachedPaperPattern = ctx.createPattern(tile, 'repeat');
+  return cachedPaperPattern;
+}
+
+function loadImg(src: string): Promise<HTMLImageElement | null> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
+export async function preloadStateImages(state: StudioState): Promise<Map<string, HTMLImageElement>> {
+  const urls = new Set<string>();
+  const fonts = new Set<string>();
+  for (const m of state.months) {
+    if (m.background.imageUrl) urls.add(m.background.imageUrl);
+    for (const l of m.layers) {
+      if (!l.visible) continue;
+      if (l.fontFamily) fonts.add(l.fontFamily);
+      if (l.imageUrl) urls.add(l.imageUrl);
+      if (l.kind === 'sticker') urls.add(stickerToDataUri(l.stickerId, l.color));
+    }
+  }
+  await Promise.all(Array.from(fonts).map((f) => ensureFontLoaded(f)));
+  const map = new Map<string, HTMLImageElement>();
+  await Promise.all(
+    Array.from(urls).map(async (u) => {
+      const el = await loadImg(u);
+      if (el) map.set(u, el);
+    })
+  );
+  return map;
+}
 
 export type MockupCategory =
   | 'Hero'
@@ -204,6 +275,8 @@ export function drawCalendarSheet(
     shadowOffsetY?: number;
     frameStyle?: 'none' | 'black' | 'oak' | 'walnut' | 'brass' | 'white';
     matWidth?: number; // percentage of targetW
+    images?: Map<string, HTMLImageElement>;
+    paperTexture?: boolean;
   } = {}
 ) {
   const monthData = state.months[monthIndex] || state.months[0];
@@ -291,8 +364,19 @@ export function drawCalendarSheet(
   ctx.clip();
 
   // Sheet Background
-  ctx.fillStyle = monthData.theme.bg;
+  ctx.fillStyle = monthData.background.color || monthData.theme.bg;
   ctx.fillRect(targetX, targetY, targetW, targetH);
+
+  // Sheet Background Image
+  if (monthData.background.imageUrl && options.images) {
+    const bgImg = options.images.get(monthData.background.imageUrl);
+    if (bgImg && bgImg.naturalWidth > 0) {
+      ctx.save();
+      ctx.globalAlpha = monthData.background.imageOpacity;
+      ctx.drawImage(bgImg, targetX, targetY, targetW, targetH);
+      ctx.restore();
+    }
+  }
 
   // Background Scrim Overlay
   if (monthData.background.overlayOpacity > 0) {
@@ -320,6 +404,17 @@ export function drawCalendarSheet(
 
     ctx.save();
     ctx.globalAlpha = layer.opacity;
+    ctx.globalCompositeOperation =
+      layer.blendMode === 'normal'
+        ? 'source-over'
+        : (layer.blendMode as GlobalCompositeOperation);
+    if (layer.shadowEnabled) {
+      const sc = shortest / 1000;
+      ctx.shadowColor = hexToRgba(layer.shadowColor || '#000000', layer.shadowOpacity ?? 0.35);
+      ctx.shadowBlur = (layer.shadowBlur ?? 12) * sc;
+      ctx.shadowOffsetX = (layer.shadowOffsetX ?? 0) * sc;
+      ctx.shadowOffsetY = (layer.shadowOffsetY ?? 4) * sc;
+    }
 
     if (layer.rotation !== 0 || layer.flipX || layer.flipY) {
       const cx = lx + lw / 2;
@@ -428,6 +523,16 @@ export function drawCalendarSheet(
             ctx.textBaseline = 'top';
             ctx.fillText(String(d), cx + pad, cy + pad);
 
+            if (state.showWeekNumbers && c === 0) {
+              const wk = getISOWeekNumber(state.year, monthIndex, d);
+              ctx.save();
+              ctx.globalAlpha *= 0.5;
+              ctx.font = `600 ${Math.max(5, dayFontSize * 0.52)}px 'JetBrains Mono', monospace`;
+              ctx.textAlign = 'right';
+              ctx.fillText(`W${wk}`, cx + colW - pad, cy + pad);
+              ctx.restore();
+            }
+
             // Moon icon indicator if enabled
             if (layer.showMoons !== false) {
               const moon = getMoonPhaseAt(state.year, monthIndex, d);
@@ -447,6 +552,29 @@ export function drawCalendarSheet(
                   ctx.stroke();
                 }
               }
+            }
+
+            // Custom special day badge / holiday label
+            const customDay = state.customSpecialDays?.find(
+              (sd) => sd.month === monthIndex && sd.day === d
+            );
+            const noteKey = `${state.year}-${monthIndex}-${d}`;
+            const rawNote =
+              state.dayNotes[noteKey] !== undefined
+                ? state.dayNotes[noteKey]
+                : holidays[`${monthIndex}-${d}`] ?? '';
+            const label = rawNote
+              ? rawNote
+              : customDay
+              ? `${customDay.emoji ? customDay.emoji + ' ' : ''}${customDay.title}`
+              : '';
+            if (label && rowH > 28) {
+              const noteSize = Math.max(5, dayFontSize * 0.62);
+              ctx.save();
+              ctx.fillStyle = customDay && !rawNote && customDay.color ? customDay.color : layer.color;
+              ctx.font = `600 ${noteSize}px ${fontStack}`;
+              ctx.fillText(label, cx + pad, cy + pad + dayFontSize * 1.25, colW - pad * 2);
+              ctx.restore();
             }
           }
         }
@@ -472,12 +600,23 @@ export function drawCalendarSheet(
         ctx.fillRect(lx, ly, lw, lh);
         ctx.strokeRect(lx, ly, lw, lh);
       }
+    } else if (layer.kind === 'image' && layer.imageUrl && options.images) {
+      const img = options.images.get(layer.imageUrl);
+      if (img && img.naturalWidth > 0) {
+        ctx.drawImage(img, lx, ly, lw, lh);
+      }
     } else if (layer.kind === 'sticker') {
+      const uri = stickerToDataUri(layer.stickerId, layer.color);
+      const img = options.images?.get(uri);
       const size = Math.min(lw, lh);
-      ctx.fillStyle = layer.color;
-      ctx.beginPath();
-      ctx.arc(lx + size / 2, ly + size / 2, size * 0.4, 0, Math.PI * 2);
-      ctx.fill();
+      if (img && img.naturalWidth > 0) {
+        ctx.drawImage(img, lx + (lw - size) / 2, ly + (lh - size) / 2, size, size);
+      } else {
+        ctx.fillStyle = layer.color;
+        ctx.beginPath();
+        ctx.arc(lx + size / 2, ly + size / 2, size * 0.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     ctx.restore();
@@ -494,6 +633,29 @@ export function drawCalendarSheet(
   ctx.fillText(BRAND_FOOTER_TEXT, targetX + targetW / 2, targetY + targetH * 0.98);
   ctx.restore();
 
+  // Tactile cotton paper texture overlay
+  if (options.paperTexture !== false) {
+    const pattern = getPaperGrainPattern(ctx);
+    if (pattern) {
+      ctx.save();
+      ctx.fillStyle = pattern;
+      ctx.fillRect(targetX, targetY, targetW, targetH);
+      ctx.restore();
+    }
+  }
+
+  // Soft studio glass reflection on framed sheets
+  if (hasFrame) {
+    ctx.save();
+    const sheen = ctx.createLinearGradient(targetX, targetY, targetX + targetW, targetY + targetH);
+    sheen.addColorStop(0, 'rgba(255,255,255,0.08)');
+    sheen.addColorStop(0.35, 'rgba(255,255,255,0.0)');
+    sheen.addColorStop(1, 'rgba(255,255,255,0.03)');
+    ctx.fillStyle = sheen;
+    ctx.fillRect(targetX, targetY, targetW, targetH);
+    ctx.restore();
+  }
+
   ctx.restore(); // end clip
   ctx.restore(); // end save
 }
@@ -503,8 +665,19 @@ export function drawCalendarSheet(
  */
 export async function renderMockupCanvas(
   state: StudioState,
-  def: MockupDefinition
+  def: MockupDefinition,
+  monthOverride?: number,
+  preloadedImages?: Map<string, HTMLImageElement>
 ): Promise<HTMLCanvasElement> {
+  const images = preloadedImages ?? (await preloadStateImages(state));
+  const activeMonth = monthOverride ?? state.mockupConfigs?.[def.id]?.monthIndex ?? def.monthIndex;
+  const activeTheme = state.months[state.selectedMonth]?.theme || state.months[0].theme;
+  const titleFontFamily =
+    state.months[state.selectedMonth]?.layers.find((l) => l.kind === 'monthTitle')?.fontFamily ||
+    'Plus Jakarta Sans';
+  const titleFontStack = getFontCssStack(titleFontFamily);
+  const shopName = state.listingSettings?.shopName || BRAND_FOOTER_TEXT;
+
   const canvas = document.createElement('canvas');
   canvas.width = 2000;
   canvas.height = 2500;
@@ -558,10 +731,11 @@ export async function renderMockupCanvas(
     const sheetX = Math.round((W - sheetW) / 2);
     const sheetY = Math.round(H * 0.08);
 
-    drawCalendarSheet(ctx, state, def.monthIndex, sheetX, sheetY, sheetW, sheetH, {
+    drawCalendarSheet(ctx, state, activeMonth, sheetX, sheetY, sheetW, sheetH, {
       dropShadow: true,
       shadowBlur: 75,
       shadowOffsetY: 40,
+      images,
     });
 
     // Potted fiddle-leaf fig silhouette on left
@@ -574,10 +748,10 @@ export async function renderMockupCanvas(
 
     // Brand headline label top-left
     ctx.fillStyle = '#635d55';
-    ctx.font = "600 32px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(`PODSYPRO ${state.year} CALENDAR COLLECTION`, W * 0.08, H * 0.05);
+    ctx.font = `600 32px ${titleFontStack}`;
+    ctx.fillText(`${shopName.toUpperCase()} · ${state.year} COLLECTION`, W * 0.08, H * 0.05);
     ctx.font = "400 24px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText('40-INCH LARGE FORMAT PRINT · 300 DPI MASTER', W * 0.08, H * 0.05 + 34);
+    ctx.fillText(`${UI_MONTH_NAMES_EN[activeMonth]} · 40-INCH LARGE FORMAT PRINT · 300 DPI`, W * 0.08, H * 0.05 + 34);
   } else if (def.category === 'Rooms (Unframed)') {
     // 5 Distinct Unframed Rooms
     const roomTheme = def.id;
@@ -617,10 +791,11 @@ export async function renderMockupCanvas(
     const sx = (W - sw) / 2;
     const sy = H * 0.12;
 
-    drawCalendarSheet(ctx, state, def.monthIndex, sx, sy, sw, sh, {
+    drawCalendarSheet(ctx, state, activeMonth, sx, sy, sw, sh, {
       dropShadow: true,
       shadowBlur: 55,
       shadowOffsetY: 30,
+      images,
     });
 
     // Hanging twine string triangle above poster
@@ -651,7 +826,7 @@ export async function renderMockupCanvas(
     ctx.textAlign = 'center';
     ctx.fillText(`${def.title.toUpperCase()}`, W / 2, H * 0.95);
     ctx.font = "400 22px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(`Featured Month: ${UI_MONTH_NAMES_EN[def.monthIndex]} ${state.year} · Minimalist Poster Hanger`, W / 2, H * 0.95 + 32);
+    ctx.fillText(`Featured Month: ${UI_MONTH_NAMES_EN[activeMonth]} ${state.year} · Minimalist Poster Hanger`, W / 2, H * 0.95 + 32);
     ctx.textAlign = 'left';
   } else if (def.category === 'Rooms (Framed)') {
     // 5 Distinct Framed Rooms
@@ -694,12 +869,13 @@ export async function renderMockupCanvas(
     const sx = (W - sw) / 2;
     const sy = H * 0.16;
 
-    drawCalendarSheet(ctx, state, def.monthIndex, sx, sy, sw, sh, {
+    drawCalendarSheet(ctx, state, activeMonth, sx, sy, sw, sh, {
       dropShadow: true,
       shadowBlur: 80,
       shadowOffsetY: 45,
       frameStyle: frameType,
       matWidth: 0.05,
+      images,
     });
 
     // Glass Reflection Sheen diagonally across frame
@@ -709,7 +885,7 @@ export async function renderMockupCanvas(
     ctx.lineTo(sx + sw * 0.4, sy - 40);
     ctx.lineTo(sx - 40, sy + sh * 0.5);
     ctx.closePath();
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.04)';
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.05)';
     ctx.fill();
     ctx.restore();
 
@@ -719,7 +895,7 @@ export async function renderMockupCanvas(
     ctx.textAlign = 'center';
     ctx.fillText(`${def.title.toUpperCase()}`, W / 2, H * 0.92);
     ctx.font = "400 22px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(`Museum Glass · Beveled Acid-Free Mat Board · ${UI_MONTH_NAMES_EN[def.monthIndex]} ${state.year}`, W / 2, H * 0.92 + 32);
+    ctx.fillText(`Museum Glass · Beveled Acid-Free Mat Board · ${UI_MONTH_NAMES_EN[activeMonth]} ${state.year}`, W / 2, H * 0.92 + 32);
     ctx.textAlign = 'left';
   } else if (def.category === 'Close-ups') {
     // 3 Close-Up / Macro Shots (High Detail)
@@ -736,10 +912,11 @@ export async function renderMockupCanvas(
     const mx = -macroW * 0.35;
     const my = def.id.includes('grid') ? -macroH * 0.55 : -macroH * 0.25;
 
-    drawCalendarSheet(ctx, state, def.monthIndex, mx, my, macroW, macroH, {
+    drawCalendarSheet(ctx, state, activeMonth, mx, my, macroW, macroH, {
       dropShadow: true,
       shadowBlur: 90,
       shadowOffsetY: 50,
+      images,
     });
     ctx.restore();
 
@@ -793,6 +970,7 @@ export async function renderMockupCanvas(
         shadowOffsetY: 12,
         frameStyle: 'black',
         matWidth: 0.03,
+        images,
       });
     }
 
@@ -821,27 +999,29 @@ export async function renderMockupCanvas(
         dropShadow: true,
         shadowBlur: 26,
         shadowOffsetY: 15,
+        images,
       });
       ctx.restore();
     }
     ctx.textAlign = 'left';
   } else if (def.id === 'mockup-17-infographic-dimensions') {
-    // 17. Dimensions Infographic
-    const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, 300);
+    // 17. Dimensions Infographic (styled dynamically with active theme & shop name)
+    const targetDpi = state.listingSettings?.dpi || DEFAULT_LISTING_SETTINGS.dpi;
+    const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, targetDpi);
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#3b82f6';
+    ctx.fillStyle = activeTheme.accent || '#3b82f6';
     ctx.font = "700 24px 'JetBrains Mono', monospace";
-    ctx.fillText('01 // PHYSICAL DIMENSION SPECIFICATIONS', W * 0.08, H * 0.07);
+    ctx.fillText(`01 // PHYSICAL DIMENSION SPECIFICATIONS · ${shopName.toUpperCase()}`, W * 0.08, H * 0.07);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = "700 52px 'Plus Jakarta Sans', sans-serif";
+    ctx.font = `700 52px ${titleFontStack}`;
     ctx.fillText('GUARANTEED 40" MINIMUM PRINT SIZE', W * 0.08, H * 0.11);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = "400 24px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText(`Shortest side is permanently locked at 40.0" (101.6 cm) @ 300 DPI true raster output.`, W * 0.08, H * 0.14);
+    ctx.fillText(`Shortest side locked at 40.0" (101.6 cm) @ ${targetDpi} DPI true print master.`, W * 0.08, H * 0.14);
 
     // Central Preview with Dimension Lines
     const pw = W * 0.48;
@@ -849,28 +1029,26 @@ export async function renderMockupCanvas(
     const px = W * 0.18;
     const py = H * 0.22;
 
-    drawCalendarSheet(ctx, state, 0, px, py, pw, ph, {
+    drawCalendarSheet(ctx, state, activeMonth, px, py, pw, ph, {
       dropShadow: true,
       shadowBlur: 50,
       shadowOffsetY: 25,
       frameStyle: 'black',
+      images,
     });
 
-    // Dimension lines and callouts
-    ctx.strokeStyle = '#3b82f6';
+    ctx.strokeStyle = activeTheme.accent || '#3b82f6';
     ctx.lineWidth = 3;
-    // Horizontal top arrow
     ctx.beginPath();
     ctx.moveTo(px, py - 35);
     ctx.lineTo(px + pw, py - 35);
     ctx.stroke();
 
-    ctx.fillStyle = '#3b82f6';
+    ctx.fillStyle = activeTheme.accent || '#3b82f6';
     ctx.font = "700 26px 'JetBrains Mono', monospace";
     ctx.textAlign = 'center';
     ctx.fillText(`${dims.widthIn}" (${dims.widthCm} cm) — ${dims.widthPx.toLocaleString()} px`, px + pw / 2, py - 50);
 
-    // Vertical right arrow
     ctx.beginPath();
     ctx.moveTo(px + pw + 35, py);
     ctx.lineTo(px + pw + 35, py + ph);
@@ -882,12 +1060,11 @@ export async function renderMockupCanvas(
     ctx.fillText(`${dims.heightIn}" (${dims.heightCm} cm) — ${dims.heightPx.toLocaleString()} px`, 0, 0);
     ctx.restore();
 
-    // 4 Key Spec Cards along bottom
     const cards = [
       { label: 'Shortest Side', val: '40.0 Inches', sub: '101.6 Centimeters' },
-      { label: 'Print Resolution', val: '300 DPI', sub: 'Offset Press Grade' },
+      { label: 'Print Resolution', val: `${targetDpi} DPI`, sub: state.listingSettings?.fileFormats || 'PNG / JPEG / PDF / SVG' },
       { label: 'Aspect Ratio', val: state.aspectRatio.label, sub: `${state.aspectRatio.w}:${state.aspectRatio.h}` },
-      { label: 'Color Space', val: 'sRGB / CMYK', sub: 'Rich Ink Formulation' },
+      { label: 'Studio Imprint', val: shopName, sub: 'Verified Print Specs' },
     ];
     const cw = W * 0.21;
     const startX = W * 0.08;
@@ -896,7 +1073,7 @@ export async function renderMockupCanvas(
       const cy = H * 0.78;
       ctx.fillStyle = '#18181c';
       ctx.fillRect(cx, cy, cw, H * 0.14);
-      ctx.strokeStyle = '#27272e';
+      ctx.strokeStyle = activeTheme.accent || '#27272e';
       ctx.strokeRect(cx, cy, cw, H * 0.14);
 
       ctx.fillStyle = '#94a3b8';
@@ -905,12 +1082,12 @@ export async function renderMockupCanvas(
       ctx.fillText(cards[i].label, cx + 20, cy + 36);
 
       ctx.fillStyle = '#ffffff';
-      ctx.font = "700 28px 'JetBrains Mono', monospace";
-      ctx.fillText(cards[i].val, cx + 20, cy + 78);
+      ctx.font = "700 26px 'JetBrains Mono', monospace";
+      ctx.fillText(cards[i].val, cx + 20, cy + 78, cw - 36);
 
-      ctx.fillStyle = '#3b82f6';
-      ctx.font = "500 18px 'Plus Jakarta Sans', sans-serif";
-      ctx.fillText(cards[i].sub, cx + 20, cy + 112);
+      ctx.fillStyle = activeTheme.accent || '#3b82f6';
+      ctx.font = "500 17px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(cards[i].sub, cx + 20, cy + 112, cw - 36);
     }
     ctx.textAlign = 'left';
   } else if (def.id === 'mockup-18-infographic-languages') {
@@ -918,19 +1095,19 @@ export async function renderMockupCanvas(
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#3b82f6';
+    ctx.fillStyle = activeTheme.accent || '#3b82f6';
     ctx.font = "700 24px 'JetBrains Mono', monospace";
-    ctx.fillText('02 // GLOBAL LOCALIZATION', W * 0.08, H * 0.06);
+    ctx.fillText(`02 // GLOBAL LOCALIZATION · ${shopName.toUpperCase()}`, W * 0.08, H * 0.06);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = "700 48px 'Plus Jakarta Sans', sans-serif";
+    ctx.font = `700 48px ${titleFontStack}`;
     ctx.fillText('20 CALENDAR LANGUAGES & NATIVE SCRIPTS', W * 0.08, H * 0.1);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = "400 22px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText('Full calendar months and weekdays faithfully translated using authentic native alphabets.', W * 0.08, H * 0.13);
+    const activeLangObj = CALENDAR_LANGUAGES.find((l) => l.code === state.language) || CALENDAR_LANGUAGES[0];
+    ctx.fillText(`Active Language: ${activeLangObj.label} (${activeLangObj.nativeName}) · Week Starts ${state.weekStart === 0 ? 'Sunday' : 'Monday'}`, W * 0.08, H * 0.13);
 
-    // Grid of 20 Language Cards (4 cols × 5 rows)
     const lcols = 4;
     const lrows = 5;
     const lcardW = (W * 0.84 - 3 * 24) / lcols;
@@ -947,21 +1124,21 @@ export async function renderMockupCanvas(
 
       const isActive = lang.code === state.language;
 
-      ctx.fillStyle = isActive ? 'rgba(37, 99, 235, 0.22)' : '#18181c';
+      ctx.fillStyle = isActive ? hexToRgba(activeTheme.accent || '#2563eb', 0.24) : '#18181c';
       ctx.fillRect(lcx, lcy, lcardW, lcardH);
-      ctx.strokeStyle = isActive ? '#3b82f6' : '#27272e';
-      ctx.lineWidth = isActive ? 2.5 : 1;
+      ctx.strokeStyle = isActive ? (activeTheme.accent || '#3b82f6') : '#27272e';
+      ctx.lineWidth = isActive ? 3 : 1;
       ctx.strokeRect(lcx, lcy, lcardW, lcardH);
 
-      ctx.fillStyle = isActive ? '#60a5fa' : '#94a3b8';
+      ctx.fillStyle = isActive ? '#ffffff' : '#94a3b8';
       ctx.font = "700 18px 'JetBrains Mono', monospace";
-      ctx.fillText(`${lang.code.toUpperCase()} · ${lang.script}`, lcx + 18, lcy + 28);
+      ctx.fillText(`${lang.code.toUpperCase()} · ${lang.rtl ? 'RTL SCRIPT' : 'NATIVE'}`, lcx + 18, lcy + 28);
 
       ctx.fillStyle = '#ffffff';
       ctx.font = "700 24px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(lang.label, lcx + 18, lcy + 58);
 
-      ctx.fillStyle = '#f59e0b';
+      ctx.fillStyle = activeTheme.accent || '#f59e0b';
       ctx.font = "600 22px system-ui, sans-serif";
       ctx.fillText(lang.nativeName, lcx + 18, lcy + 86);
     }
@@ -970,21 +1147,20 @@ export async function renderMockupCanvas(
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#3b82f6';
+    ctx.fillStyle = activeTheme.accent || '#3b82f6';
     ctx.font = "700 24px 'JetBrains Mono', monospace";
-    ctx.fillText('03 // CURATED COLOR SCHEMES', W * 0.08, H * 0.06);
+    ctx.fillText(`03 // CURATED COLOR SCHEMES · ${shopName.toUpperCase()}`, W * 0.08, H * 0.06);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = "700 48px 'Plus Jakarta Sans', sans-serif";
+    ctx.font = `700 48px ${titleFontStack}`;
     ctx.fillText('CURATED PALETTES & CUSTOM SWATCHES', W * 0.08, H * 0.1);
 
     ctx.fillStyle = '#94a3b8';
     ctx.font = "400 22px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText('Retro Vintage, Dark Modern, Botanical, and Editorial Minimal curated by designers.', W * 0.08, H * 0.13);
+    ctx.fillText(`Active Swatches (${UI_MONTH_NAMES_EN[state.selectedMonth]}): BG ${activeTheme.bg} · Title ${activeTheme.title} · Ink ${activeTheme.ink} · Accent ${activeTheme.accent}`, W * 0.08, H * 0.13);
 
-    // Render palette showcases
     const startY = H * 0.18;
-    const cardH = (H * 0.72) / COLOR_PALETTES.length;
+    const cardH = (H * 0.72) / Math.min(6, COLOR_PALETTES.length);
 
     for (let p = 0; p < Math.min(6, COLOR_PALETTES.length); p++) {
       const pal = COLOR_PALETTES[p];
@@ -992,7 +1168,7 @@ export async function renderMockupCanvas(
 
       ctx.fillStyle = '#18181c';
       ctx.fillRect(W * 0.08, py, W * 0.84, cardH - 24);
-      ctx.strokeStyle = pal.id === state.activePaletteId ? '#3b82f6' : '#27272e';
+      ctx.strokeStyle = pal.id === state.activePaletteId ? (activeTheme.accent || '#3b82f6') : '#27272e';
       ctx.lineWidth = pal.id === state.activePaletteId ? 2.5 : 1;
       ctx.strokeRect(W * 0.08, py, W * 0.84, cardH - 24);
 
@@ -1004,7 +1180,6 @@ export async function renderMockupCanvas(
       ctx.font = "400 18px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(`${pal.category} — ${pal.description}`, W * 0.11, py + 70);
 
-      // Swatches strip
       const sample = pal.months[state.selectedMonth] || pal.months[0];
       const colors = [sample.bg, sample.title, sample.ink, sample.accent];
       const swW = 80;
@@ -1017,47 +1192,48 @@ export async function renderMockupCanvas(
     }
   } else {
     // 20. General Features Infographic
+    const customCount = state.customSpecialDays?.length ?? 0;
     ctx.fillStyle = '#09090b';
     ctx.fillRect(0, 0, W, H);
 
-    ctx.fillStyle = '#3b82f6';
+    ctx.fillStyle = activeTheme.accent || '#3b82f6';
     ctx.font = "700 24px 'JetBrains Mono', monospace";
-    ctx.fillText('04 // DESIGN ENGINE SPECIFICATIONS', W * 0.08, H * 0.06);
+    ctx.fillText(`04 // DESIGN ENGINE SPECIFICATIONS · ${shopName.toUpperCase()}`, W * 0.08, H * 0.06);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = "700 48px 'Plus Jakarta Sans', sans-serif";
-    ctx.fillText('PODSYPRO 2027 SYSTEM ARCHITECTURE', W * 0.08, H * 0.1);
+    ctx.font = `700 48px ${titleFontStack}`;
+    ctx.fillText(`PODSYPRO ${state.year} SYSTEM ARCHITECTURE`, W * 0.08, H * 0.1);
 
     const features = [
       {
         num: '01',
         title: 'Accurate 1900–2500 Calendar Math',
-        desc: 'Real astronomical Gregorian calculations with century leap years (1900, 2000, 2400) and moon phase quarters.',
+        desc: `Gregorian leap-year accuracy with ISO week numbers (${state.showWeekNumbers ? 'Enabled' : 'Optional'}) & astronomical moon phases.`,
       },
       {
         num: '02',
         title: 'True 40" Large Format Master at 300 DPI',
-        desc: 'Minimum shortest edge guaranteed at 40 inches with full 12,000×15,810+ pixel raster and infinite vector SVG.',
+        desc: `Minimum shortest edge 40" (${state.aspectRatio.label}) exported in ${state.listingSettings?.fileFormats || 'PNG, JPEG, PDF & SVG'}.`,
       },
       {
         num: '03',
-        title: 'Special-Day Vector Sticker Pack',
-        desc: 'Handcrafted SVG icons for New Year, Valentine, Easter, Independence, Halloween, Christmas, and custom dates.',
+        title: '68+ Fonts, 12 Blend Modes & Drop Shadows',
+        desc: `Active Display Font: ${titleFontFamily} with per-layer opacity histograms and canvas blend controls.`,
       },
       {
         num: '04',
-        title: 'Unlimited Custom Special Days & Notes',
-        desc: 'Add unlimited birthdays, anniversaries, corporate milestones, and custom holidays with live grid badges.',
+        title: 'Unlimited Custom Special Days & .ICS Sync',
+        desc: `${customCount} personal events currently configured alongside US & worldwide holidays and SVG stickers.`,
       },
       {
         num: '05',
-        title: 'Smart Magnetic Alignment & Quick Actions',
-        desc: 'One-click Center on Canvas, Flip Horizontally/Vertically, and magnetic snap guides to layer centers and edges.',
+        title: 'Smart Magnetic Guides & Layer Grouping',
+        desc: 'Center on Canvas, Flip H/V, Distribute Evenly, Batch Rename, and Print Bleed/Crop Marks.',
       },
       {
         num: '06',
-        title: 'Non-removable musicposter.shop Imprint',
-        desc: 'Fixed permanent brand watermark embedded into every physical sheet, multi-month overview, and export file.',
+        title: `Studio Imprint: ${shopName}`,
+        desc: 'Fixed permanent musicposter.shop imprint + Etsy listing description and technical sheet generator.',
       },
     ];
 
@@ -1071,7 +1247,7 @@ export async function renderMockupCanvas(
       ctx.strokeStyle = '#27272e';
       ctx.strokeRect(W * 0.08, fy, W * 0.84, fCardH - 18);
 
-      ctx.fillStyle = '#3b82f6';
+      ctx.fillStyle = activeTheme.accent || '#3b82f6';
       ctx.font = "700 36px 'JetBrains Mono', monospace";
       ctx.fillText(features[f].num, W * 0.11, fy + 58);
 
@@ -1089,24 +1265,35 @@ export async function renderMockupCanvas(
 }
 
 /**
- * Packages all 20 mockups into a single high-resolution ZIP file (2000×2500 px each).
+ * Packages selected (or all 20) mockups into a single high-resolution ZIP file (2000×2500 px each).
  */
 export async function exportAllMockupsZip(
   state: StudioState,
-  onProgress?: (percent: number) => void
+  onProgress?: (percent: number) => void,
+  configs?: Record<string, MockupCustomConfig>
 ): Promise<Blob> {
-  const zip = new JSZip();
-  const folder = zip.folder(`podsypro-${state.year}-20-mockups-2000x2500px`);
+  const effectiveConfigs = configs ?? state.mockupConfigs;
+  const selectedDefs = MOCKUP_DEFINITIONS.filter((def) => {
+    const cfg = effectiveConfigs?.[def.id];
+    return cfg ? cfg.included !== false : true;
+  });
+  const list = selectedDefs.length > 0 ? selectedDefs : MOCKUP_DEFINITIONS;
 
-  const total = MOCKUP_DEFINITIONS.length;
+  const zip = new JSZip();
+  const folder = zip.folder(`podsypro-${state.year}-${list.length}-mockups-2000x2500px`);
+  const images = await preloadStateImages(state);
+
+  const total = list.length;
 
   for (let i = 0; i < total; i++) {
-    const def = MOCKUP_DEFINITIONS[i];
-    const canvas = await renderMockupCanvas(state, def);
+    const def = list[i];
+    const monthOverride = effectiveConfigs?.[def.id]?.monthIndex;
+    const canvas = await renderMockupCanvas(state, def, monthOverride, images);
     const dataUrl = canvas.toDataURL('image/jpeg', 0.92);
     const base64Data = dataUrl.replace(/^data:image\/jpeg;base64,/, '');
 
-    const filename = `${String(i + 1).padStart(2, '0')}-${def.id}.jpg`;
+    const shortSlug = def.id.replace(/^mockup-/, '');
+    const filename = `${shortSlug}.jpg`;
     folder?.file(filename, base64Data, { base64: true });
 
     if (onProgress) {

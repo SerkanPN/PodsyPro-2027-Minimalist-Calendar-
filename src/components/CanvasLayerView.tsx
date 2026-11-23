@@ -7,6 +7,7 @@ import {
   getDaysInMonth,
   getFirstColumnOffset,
   getHolidaysForYear,
+  getISOWeekNumber,
   getMoonPhaseAt,
   getOffsetMonthYear,
   getWeekdayLabels,
@@ -189,9 +190,11 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
       state.weekdayFormat
     );
     const colW = lw / 7;
+    const maxChars = Math.max(2, ...weekdays.map((d) => d.length));
     const fontSize = Math.max(
-      6,
-      Math.min(lh * 0.72, colW * 0.32) * (layer.fontSizeScale || 1)
+      5,
+      Math.min(lh * 0.68, colW * 0.27, (colW * 0.84) / (maxChars * 0.52)) *
+        (layer.fontSizeScale || 1)
     );
     return (
       <div
@@ -200,13 +203,13 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
           fontFamily: fontStack,
           fontWeight: layer.fontWeight || 400,
           fontSize: `${fontSize}px`,
-          letterSpacing: `${layer.letterSpacing || 0.03}em`,
+          letterSpacing: `${layer.letterSpacing || 0.02}em`,
           color: layer.color,
           textAlign: 'center',
         }}
       >
         {weekdays.map((day, idx) => (
-          <span key={idx} className="truncate">
+          <span key={idx} className="overflow-hidden text-clip whitespace-nowrap px-[1px]">
             {layer.textTransform === 'uppercase'
               ? day.toUpperCase()
               : layer.textTransform === 'lowercase'
@@ -337,13 +340,22 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
           const customDay = state.customSpecialDays?.find(
             (sd) => sd.month === monthIndex && sd.day === d
           );
-          const effectiveRawNote = rawNote || customDay?.title || '';
+          const effectiveRawNote = rawNote
+            ? rawNote
+            : customDay
+            ? `${customDay.emoji ? customDay.emoji + ' ' : ''}${customDay.title}`
+            : '';
           const noteText =
             layer.textTransform === 'uppercase'
               ? effectiveRawNote.toUpperCase()
               : layer.textTransform === 'lowercase'
               ? effectiveRawNote.toLowerCase()
               : effectiveRawNote;
+          const isRowStart = col === 0 && d >= 1 && d <= days;
+          const weekNum =
+            state.showWeekNumbers && isRowStart
+              ? getISOWeekNumber(state.year, monthIndex, d)
+              : null;
 
           const moon =
             d >= 1 && d <= days && layer.showMoons !== false
@@ -384,37 +396,47 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
 
               {d >= 1 && d <= days && (
                 <div className="relative z-10 flex flex-col h-full">
-                  <div className="flex items-center gap-1 leading-none">
-                    <span
-                      className="font-bold tabular-nums"
-                      style={{ fontSize: `${dayFontSize}px`, lineHeight: 1 }}
-                    >
-                      {d}
-                    </span>
-                    {customDay && (
+                  <div className="flex items-center justify-between gap-1 leading-none">
+                    <div className="flex items-center gap-1">
                       <span
-                        title={customDay.title}
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
-                        style={{ backgroundColor: customDay.color || '#f59e0b' }}
-                      />
-                    )}
-                    {moon >= 0 && (
+                        className="font-bold tabular-nums"
+                        style={{ fontSize: `${dayFontSize}px`, lineHeight: 1 }}
+                      >
+                        {d}
+                      </span>
+                      {customDay && (
+                        <span
+                          title={customDay.title}
+                          className="w-1.5 h-1.5 rounded-full shrink-0"
+                          style={{ backgroundColor: customDay.color || '#f59e0b' }}
+                        />
+                      )}
+                      {moon >= 0 && (
+                        <span
+                          className="inline-block rounded-full shrink-0"
+                          style={{
+                            width: `${moonSize}px`,
+                            height: `${moonSize}px`,
+                            border: `${Math.max(1, moonSize * 0.12)}px solid ${layer.color}`,
+                            background:
+                              moon === 0 && layer.moonStyle !== 'outline'
+                                ? layer.color
+                                : moon === 1
+                                ? `linear-gradient(90deg, ${layer.color} 50%, transparent 50%)`
+                                : moon === 3
+                                ? `linear-gradient(270deg, ${layer.color} 50%, transparent 50%)`
+                                : 'transparent',
+                          }}
+                        />
+                      )}
+                    </div>
+                    {weekNum !== null && (
                       <span
-                        className="inline-block rounded-full shrink-0"
-                        style={{
-                          width: `${moonSize}px`,
-                          height: `${moonSize}px`,
-                          border: `${Math.max(1, moonSize * 0.12)}px solid ${layer.color}`,
-                          background:
-                            moon === 0 && layer.moonStyle !== 'outline'
-                              ? layer.color
-                              : moon === 1
-                              ? `linear-gradient(90deg, ${layer.color} 50%, transparent 50%)`
-                              : moon === 3
-                              ? `linear-gradient(270deg, ${layer.color} 50%, transparent 50%)`
-                              : 'transparent',
-                        }}
-                      />
+                        className="font-mono opacity-45 tabular-nums"
+                        style={{ fontSize: `${Math.max(6, dayFontSize * 0.52)}px` }}
+                      >
+                        W{weekNum}
+                      </span>
                     )}
                   </div>
 

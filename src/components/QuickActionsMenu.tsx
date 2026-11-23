@@ -45,10 +45,10 @@ export const QuickActionsMenu: React.FC<QuickActionsMenuProps> = ({
       aria-label="Quick Actions"
       onPointerDown={(e) => e.stopPropagation()}
       onClick={(e) => e.stopPropagation()}
-      className="absolute bottom-4 left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-3 py-1.5 rounded-2xl bg-neutral-900/95 border border-neutral-700/80 shadow-2xl backdrop-blur-md text-xs text-neutral-200"
+      className="mx-auto max-w-[calc(100%-16px)] overflow-x-auto z-40 flex items-center gap-1 px-2.5 py-1.5 rounded-2xl bg-neutral-900/95 border border-neutral-700/80 shadow-2xl backdrop-blur-md text-xs text-neutral-200 whitespace-nowrap"
     >
-      <div className="flex items-center gap-1.5 pr-1.5 border-r border-neutral-700/80">
-        <span className="text-[11px] font-semibold text-blue-400 tabular-nums">
+      <div className="flex items-center gap-1.5 pr-1.5 border-r border-neutral-700/80 shrink-0">
+        <span className="text-[11px] font-semibold text-blue-400 tabular-nums whitespace-nowrap">
           {isMulti ? `${selectedLayers.length} Layers` : selectedLayers[0].name}
         </span>
       </div>
@@ -59,7 +59,7 @@ export const QuickActionsMenu: React.FC<QuickActionsMenuProps> = ({
         onClick={() => onCenterOnCanvas('both')}
         title="Center on Canvas (Both Horizontally & Vertically)"
         aria-label="Center on Canvas"
-        className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors"
+        className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors whitespace-nowrap shrink-0"
       >
         <Maximize2 className="w-3.5 h-3.5 text-blue-400" />
         <span className="hidden sm:inline font-medium">Center Canvas</span>
@@ -71,7 +71,7 @@ export const QuickActionsMenu: React.FC<QuickActionsMenuProps> = ({
         onClick={onFlipHorizontally}
         title="Flip Horizontally (Mirror X)"
         aria-label="Flip Horizontally"
-        className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors"
+        className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors whitespace-nowrap shrink-0"
       >
         <FlipHorizontal className="w-3.5 h-3.5 text-amber-400" />
         <span className="hidden sm:inline font-medium">Flip H</span>
@@ -83,7 +83,7 @@ export const QuickActionsMenu: React.FC<QuickActionsMenuProps> = ({
         onClick={onFlipVertically}
         title="Flip Vertically (Mirror Y)"
         aria-label="Flip Vertically"
-        className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors"
+        className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors whitespace-nowrap shrink-0"
       >
         <FlipVertical className="w-3.5 h-3.5 text-amber-400" />
         <span className="hidden sm:inline font-medium">Flip V</span>
@@ -91,13 +91,13 @@ export const QuickActionsMenu: React.FC<QuickActionsMenuProps> = ({
 
       {/* Distribute Evenly across Canvas for multi-selection */}
       {isMulti && (
-        <div className="flex items-center gap-1 pl-1 border-l border-neutral-700/80">
+        <div className="flex items-center gap-1 pl-1 border-l border-neutral-700/80 shrink-0">
           <button
             type="button"
             onClick={() => onDistributeEvenlyCanvas('horizontal')}
             title="Distribute Evenly Across Canvas Horizontally"
             aria-label="Distribute Evenly Across Canvas Horizontally"
-            className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors"
+            className="flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-neutral-800 text-neutral-200 transition-colors whitespace-nowrap shrink-0"
           >
             <AlignHorizontalDistributeCenter className="w-3.5 h-3.5 text-emerald-400" />
             <span className="hidden md:inline font-medium">Distribute H</span>

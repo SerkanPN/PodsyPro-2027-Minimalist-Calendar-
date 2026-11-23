@@ -381,7 +381,10 @@ export function getHolidaysForYear(
     set(0, nthWeekdayOfMonth(year, 0, 1, 3), 'Martin Luther King Jr. Day');
     set(1, 14, 'Valentine’s Day');
     set(1, nthWeekdayOfMonth(year, 1, 1, 3), 'Presidents’ Day');
+    set(2, 8, 'International Women’s Day');
     set(em, ed, 'Easter');
+    set(3, 22, 'Earth Day');
+    set(4, 1, 'International Workers’ Day');
     set(4, nthWeekdayOfMonth(year, 4, 0, 2), 'Mother’s Day');
     set(4, lastWeekdayOfMonth(year, 4, 1), 'Memorial Day');
     set(5, 19, 'Juneteenth');
@@ -393,10 +396,26 @@ export function getHolidaysForYear(
     set(10, 11, 'Veterans Day');
     set(10, nthWeekdayOfMonth(year, 10, 4, 4), 'Thanksgiving');
     set(11, 25, 'Christmas Day');
+    set(11, 31, 'New Year’s Eve');
     return map;
   }
 
   return map;
+}
+
+/**
+ * Computes ISO 8601 week number (1-53) for a given calendar date.
+ */
+export function getISOWeekNumber(year: number, month: number, day: number): number {
+  const target = new Date(Date.UTC(year, month, day));
+  const dayNr = (target.getUTCDay() + 6) % 7;
+  target.setUTCDate(target.getUTCDate() - dayNr + 3);
+  const firstThursday = target.valueOf();
+  target.setUTCMonth(0, 1);
+  if (target.getUTCDay() !== 4) {
+    target.setUTCMonth(0, 1 + ((4 - target.getUTCDay() + 7) % 7));
+  }
+  return 1 + Math.ceil((firstThursday - target.valueOf()) / 604800000);
 }
 
 const quarterIndex = (y: number, m: number, d: number): number =>

@@ -11,9 +11,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Grid3X3,
+  HelpCircle,
   Lock,
   Magnet,
   Redo2,
+  Ruler,
   Undo2,
   Unlock,
   ZoomIn,
@@ -29,6 +31,7 @@ interface StudioToolbarProps {
   alignTarget: 'canvas' | 'selection';
   snapEnabled: boolean;
   gridVisible: boolean;
+  rulersVisible?: boolean;
   anySelectedLocked: boolean;
   zoomMode: 'fit' | number;
   canUndo: boolean;
@@ -45,6 +48,8 @@ interface StudioToolbarProps {
   onDistribute: (axis: DistributeAxis) => void;
   onToggleSnap: () => void;
   onToggleGrid: () => void;
+  onToggleRulers?: () => void;
+  onOpenShortcuts?: () => void;
   onToggleSelectedLock: () => void;
   onChangeZoom: (z: 'fit' | number) => void;
 }
@@ -56,6 +61,7 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   alignTarget,
   snapEnabled,
   gridVisible,
+  rulersVisible = false,
   anySelectedLocked,
   zoomMode,
   canUndo,
@@ -72,6 +78,8 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   onDistribute,
   onToggleSnap,
   onToggleGrid,
+  onToggleRulers,
+  onOpenShortcuts,
   onToggleSelectedLock,
   onChangeZoom,
 }) => {
@@ -79,7 +87,7 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   const distDisabled = alignTarget === 'canvas' ? selectedCount === 0 : selectedCount < 3;
 
   return (
-    <div className="h-11 shrink-0 px-2 border-b border-neutral-800 bg-neutral-900 flex items-center justify-between gap-1.5 overflow-x-auto">
+    <div className="min-h-10 shrink-0 px-2 py-1.5 border-b border-neutral-800 bg-neutral-900 flex flex-wrap items-center justify-between gap-1.5">
       {/* Left: Undo/Redo & History Scrubber Slider & Month Nav */}
       <div className="flex items-center gap-1.5 shrink-0">
         <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg p-0.5">
@@ -328,6 +336,24 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
           <span>Snap</span>
         </button>
 
+        {onToggleRulers && (
+          <button
+            type="button"
+            onClick={onToggleRulers}
+            aria-pressed={rulersVisible}
+            aria-label="Toggle inch rulers"
+            title="Toggle Inch Rulers Overlay (Shortcut: R)"
+            className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
+              rulersVisible
+                ? 'border-blue-500 bg-blue-950/50 text-blue-400'
+                : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
+            }`}
+          >
+            <Ruler className="w-3 h-3" />
+            <span className="hidden xl:inline">Rulers</span>
+          </button>
+        )}
+
         <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg p-0.5">
           <button
             type="button"
@@ -343,6 +369,7 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
           <button
             type="button"
             onClick={() => onChangeZoom('fit')}
+            aria-label="Reset zoom to fit"
             className="px-1.5 py-0.5 text-[11px] font-mono tabular-nums text-neutral-200 hover:bg-neutral-800 rounded whitespace-nowrap"
           >
             {zoomMode === 'fit' ? 'Fit' : `${Math.round(zoomMode * 100)}%`}
@@ -359,6 +386,18 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
         </div>
+
+        {onOpenShortcuts && (
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            aria-label="Keyboard shortcuts help"
+            title="Keyboard Shortcuts (?)"
+            className="p-1 rounded-lg border border-neutral-700 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
+        )}
       </div>
     </div>
   );

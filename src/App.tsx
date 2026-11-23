@@ -1,9 +1,12 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Download,
+  FolderOpen,
   Grid,
+  HelpCircle,
   Layers,
   Palette,
+  Save,
   Sliders,
   Sparkles,
 } from 'lucide-react';
@@ -15,6 +18,7 @@ import type {
   ColorPalettePreset,
   DistributeAxis,
   LayerKind,
+  MockupCustomConfig,
   MonthData,
   MonthTheme,
   StudioState,
@@ -24,17 +28,23 @@ import { ASPECT_RATIO_PRESETS, computePrintDimensions } from './utils/dimensions
 import { ensureFontLoaded } from './utils/fonts';
 import {
   alignLayers,
+  batchRenameLayers,
   createDefaultLayers,
   cycleAlignSelectedLayers,
   distributeLayers,
+  groupSelectedLayers,
   nextLayerId,
   reflowLayersForAspectRatio,
   reorderLayer,
   syncSystemicLayersAcrossMonths,
   toggleGridVisibility,
   toggleLayersLock,
+  ungroupSelectedLayers,
 } from './utils/layoutEngine';
+import { MOCKUP_DEFINITIONS } from './utils/mockupRenderer';
 import { COLOR_PALETTES, ORIGINAL_RETRO_MONTHS } from './utils/palettes';
+import { loadSpecialDaysFromStorage, saveSpecialDaysToStorage } from './utils/specialDays';
+import { loadListingSettings } from './utils/specTextGenerator';
 import { SPECIAL_DAY_STICKERS, type StickerDef } from './utils/stickers';
 import { CanvasSettingsPanel } from './components/CanvasSettingsPanel';
 import { ExportModal } from './components/ExportModal';
@@ -42,14 +52,20 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { InteractiveCanvasStage } from './components/InteractiveCanvasStage';
 import { LayersPanel } from './components/LayersPanel';
 import { PalettesAndColorsPanel } from './components/PalettesAndColorsPanel';
+import { ShortcutsModal } from './components/ShortcutsModal';
+import { SpecialDaysModal } from './components/SpecialDaysModal';
 import { StickersPanel } from './components/StickersPanel';
 import { StudioToolbar } from './components/StudioToolbar';
 import { TwelveMonthOverview } from './components/TwelveMonthOverview';
 import { MockupStudio } from './components/MockupStudio';
 
+const PROJECT_AUTOSAVE_KEY = 'podsypro_project_autosave_v1';
+
 function createInitialState(): StudioState {
   const ratio = ASPECT_RATIO_PRESETS[0];
-  const months: MonthData[] = ORIGINAL_RETRO_MONTHS.map((theme) => ({
+  const savedSpecialDays = loadSpecialDaysFromStorage();
+  const savedListing = loadListingSettings();
+  const defaultMonths: MonthData[] = ORIGINAL_RETRO_MONTHS.map((theme) => ({
     theme: { ...theme },
     background: {
       color: theme.bg,
@@ -65,7 +81,7 @@ function createInitialState(): StudioState {
     layers: createDefaultLayers(theme, ratio.w, ratio.h),
   }));
 
-  return {
+  const baseState: StudioState = {
     year: 2027,
     selectedMonth: 0,
     viewMode: 'editor',
@@ -76,12 +92,48 @@ function createInitialState(): StudioState {
     aspectRatio: ratio,
     autoReflow: true,
     snapEnabled: true,
+    showRulers: false,
+    showBleed: false,
+    showCropMarks: false,
+    showSafeArea: false,
+    showWeekNumbers: false,
     activePaletteId: COLOR_PALETTES[0].id,
-    months,
+    months: defaultMonths,
     dayNotes: {},
+    customSpecialDays: savedSpecialDays,
     titleFormat: 'short',
     customSwatches: [],
+    listingSettings: savedListing,
   };
+
+  if (typeof window !== 'undefined' && window.localStorage) {
+    try {
+      const raw = window.localStorage.getItem(PROJECT_AUTOSAVE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (
+          parsed &&
+          Array.isArray(parsed.months) &&
+          parsed.months.length === 12 &&
+          parsed.aspectRatio
+        ) {
+          return {
+            ...baseState,
+            ...parsed,
+            customSpecialDays:
+              Array.isArray(parsed.customSpecialDays) && parsed.customSpecialDays.length >= savedSpecialDays.length
+                ? parsed.customSpecialDays
+                : savedSpecialDays,
+            listingSettings: parsed.listingSettings ?? savedListing,
+          };
+        }
+      }
+    } catch {
+      // ignore corrupted autosave
+    }
+  }
+
+  return baseState;
 }
 
 const MONTH_LOCAL_COLOR_KEYS = new Set([
@@ -112,6 +164,9 @@ export default function App() {
   const [alignTarget, setAlignTarget] = useState<'canvas' | 'selection'>('canvas');
   const [zoomMode, setZoomMode] = useState<'fit' | number>('fit');
   const [exportOpen, setExportOpen] = useState(false);
+  const [specialDaysOpen, setSpecialDaysOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const projectFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
@@ -121,6 +176,40 @@ export default function App() {
     ensureFontLoaded('Dela Gothic One');
     ensureFontLoaded('Chakra Petch');
   }, []);
+
+  // Auto-save custom special days and full project state to localStorage
+  useEffect(() => {
+    saveSpecialDaysToStorage(state.customSpecialDays ?? []);
+    if (typeof window === 'undefined' || !window.localStorage) return;
+    const timer = window.setTimeout(() => {
+      try {
+        window.localStorage.setItem(PROJECT_AUTOSAVE_KEY, JSON.stringify(state));
+      } catch {
+        // Fallback if embedded large images exceed quota: save structure without oversized data URLs
+        try {
+          const compact: StudioState = {
+            ...state,
+            months: state.months.map((m) => ({
+              ...m,
+              background:
+                m.background.imageUrl && m.background.imageUrl.length > 50000
+                  ? { ...m.background, imageUrl: undefined }
+                  : m.background,
+              layers: m.layers.map((l) =>
+                l.imageUrl && l.imageUrl.length > 50000
+                  ? { ...l, imageUrl: undefined }
+                  : l
+              ),
+            })),
+          };
+          window.localStorage.setItem(PROJECT_AUTOSAVE_KEY, JSON.stringify(compact));
+        } catch {
+          // ignore storage quota failures cleanly
+        }
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [state]);
 
   const commitState = useCallback((updater: (prev: StudioState) => StudioState) => {
     setState((prev) => {
@@ -566,6 +655,16 @@ export default function App() {
           handleToggleGridShortcut();
           return;
         }
+        if (keyLower === 'r') {
+          e.preventDefault();
+          updateStateLive((prev) => ({ ...prev, showRulers: !prev.showRulers }));
+          return;
+        }
+        if (e.key === '?') {
+          e.preventDefault();
+          setShortcutsOpen((v) => !v);
+          return;
+        }
         if (keyLower === 'l' && selectedLayerIds.length > 0) {
           e.preventDefault();
           handleToggleLockShortcut();
@@ -579,6 +678,36 @@ export default function App() {
         if (keyLower === 'v' && selectedLayerIds.length > 0) {
           e.preventDefault();
           handleCycleAlignShortcut('vertical');
+          return;
+        }
+
+        // Keyboard arrow nudging for selected unlocked layers
+        if (
+          selectedLayerIds.length > 0 &&
+          ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)
+        ) {
+          e.preventDefault();
+          const step = e.shiftKey ? 2 : 0.5;
+          const dx = e.key === 'ArrowRight' ? step : e.key === 'ArrowLeft' ? -step : 0;
+          const dy = e.key === 'ArrowDown' ? step : e.key === 'ArrowUp' ? -step : 0;
+          commitState((prev) => {
+            const updatedSource = prev.months[prev.selectedMonth].layers.map((l) => {
+              if (!selectedLayerIds.includes(l.id) || l.locked) return l;
+              return {
+                ...l,
+                x: Math.round((l.x + dx) * 100) / 100,
+                y: Math.round((l.y + dy) * 100) / 100,
+              };
+            });
+            return {
+              ...prev,
+              months: syncSystemicLayersAcrossMonths(
+                prev.months,
+                prev.selectedMonth,
+                updatedSource
+              ),
+            };
+          });
           return;
         }
       }
@@ -597,6 +726,7 @@ export default function App() {
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [
+    commitState,
     currentMonth.layers,
     handleCycleAlignShortcut,
     handleDeleteLayer,
@@ -605,6 +735,7 @@ export default function App() {
     handleToggleLockShortcut,
     handleUndo,
     selectedLayerIds,
+    updateStateLive,
   ]);
 
   const applyThemeToMonthData = (m: MonthData, nextTheme: MonthTheme): MonthData => ({
@@ -712,6 +843,117 @@ export default function App() {
     });
   };
 
+  const handleApplyLayoutToAllMonths = () => {
+    commitState((prev) => ({
+      ...prev,
+      months: syncSystemicLayersAcrossMonths(
+        prev.months,
+        prev.selectedMonth,
+        prev.months[prev.selectedMonth].layers
+      ),
+    }));
+  };
+
+  const handleBatchRenameLayers = (
+    prefix: string,
+    suffix: string,
+    appendNumber: boolean
+  ) => {
+    if (selectedLayerIds.length < 2) return;
+    setSystemicLayers(
+      batchRenameLayers(
+        currentMonth.layers,
+        selectedLayerIds,
+        prefix,
+        suffix,
+        appendNumber
+      ),
+      true
+    );
+  };
+
+  const handleGroupSelected = () => {
+    if (selectedLayerIds.length < 2) return;
+    const { layers } = groupSelectedLayers(currentMonth.layers, selectedLayerIds);
+    setSystemicLayers(layers, true);
+  };
+
+  const handleUngroupSelected = () => {
+    if (selectedLayerIds.length === 0) return;
+    setSystemicLayers(
+      ungroupSelectedLayers(currentMonth.layers, selectedLayerIds),
+      true
+    );
+  };
+
+  const handleUpdateMockupConfig = (
+    id: string,
+    patch: Partial<MockupCustomConfig>
+  ) => {
+    updateStateLive((prev) => {
+      const def = MOCKUP_DEFINITIONS.find((d) => d.id === id);
+      const current = prev.mockupConfigs?.[id] ?? {
+        included: true,
+        monthIndex: def?.monthIndex ?? 0,
+      };
+      return {
+        ...prev,
+        mockupConfigs: {
+          ...(prev.mockupConfigs || {}),
+          [id]: { ...current, ...patch },
+        },
+      };
+    });
+  };
+
+  const handleSetAllMockupsIncluded = (included: boolean) => {
+    updateStateLive((prev) => {
+      const next: Record<string, MockupCustomConfig> = {};
+      for (const def of MOCKUP_DEFINITIONS) {
+        const cur = prev.mockupConfigs?.[def.id];
+        next[def.id] = {
+          included,
+          monthIndex: cur?.monthIndex ?? def.monthIndex,
+        };
+      }
+      return { ...prev, mockupConfigs: next };
+    });
+  };
+
+  const handleSaveProjectJson = () => {
+    const json = JSON.stringify(state, null, 2);
+    const blob = new Blob([json], { type: 'application/json;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `podsypro-${state.year}-project.json`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 4000);
+  };
+
+  const handleOpenProjectJson = (file: File) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result));
+        if (
+          parsed &&
+          typeof parsed.year === 'number' &&
+          Array.isArray(parsed.months) &&
+          parsed.months.length === 12 &&
+          parsed.aspectRatio
+        ) {
+          commitState(() => parsed as StudioState);
+        }
+      } catch {
+        // ignore invalid project json
+      }
+    };
+    reader.readAsText(file);
+  };
+
   const selectedLayers = currentMonth.layers.filter((l) =>
     selectedLayerIds.includes(l.id)
   );
@@ -723,10 +965,10 @@ export default function App() {
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-neutral-950 text-neutral-100">
       {/* Top Bar */}
-      <header className="no-print h-12 lg:h-13 shrink-0 px-2.5 lg:px-5 border-b border-neutral-800 bg-neutral-900 flex items-center justify-between gap-2 lg:gap-6">
+      <header className="no-print min-h-12 lg:h-13 shrink-0 px-2 sm:px-3 lg:px-5 border-b border-neutral-800 bg-neutral-900 flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-6">
         {/* Zone 1: Brand wordmark */}
-        <div className="text-xs sm:text-sm lg:text-base font-bold tracking-tight text-neutral-100 whitespace-nowrap shrink-0">
-          <span className="sm:hidden">PodsyPro 2027</span>
+        <div className="text-[11px] sm:text-sm lg:text-base font-bold tracking-tight text-neutral-100 whitespace-nowrap shrink-0">
+          <span className="sm:hidden">PodsyPro</span>
           <span className="hidden sm:inline">PodsyPro 2027 Calendar Minimal</span>
         </div>
 
@@ -741,7 +983,8 @@ export default function App() {
                 : 'border-transparent text-neutral-400 hover:text-neutral-200'
             }`}
           >
-            Studio Editor
+            <span className="sm:hidden">Editor</span>
+            <span className="hidden sm:inline">Studio Editor</span>
           </button>
           <button
             type="button"
@@ -753,27 +996,29 @@ export default function App() {
             }`}
           >
             <Grid className="w-3.5 h-3.5 hidden sm:inline" />
-            12 Months
+            <span className="sm:hidden">12M</span>
+            <span className="hidden sm:inline">12 Months</span>
           </button>
           <button
             type="button"
             onClick={() => updateStateLive((p) => ({ ...p, viewMode: 'mockups' }))}
-            className={`py-1 border-b-2 whitespace-nowrap shrink-0 transition-colors flex items-center gap-1.5 ${
+            className={`py-1 border-b-2 whitespace-nowrap shrink-0 transition-colors flex items-center gap-1 ${
               state.viewMode === 'mockups'
                 ? 'border-blue-500 text-white font-semibold'
                 : 'border-transparent text-neutral-400 hover:text-neutral-200'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-blue-400" />
-            <span>Mockup Studio</span>
-            <span className="hidden sm:inline text-[10px] px-1.5 py-0.5 rounded-full bg-blue-950/80 border border-blue-700/60 text-blue-300 font-mono">
+            <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-400" />
+            <span className="sm:hidden">Mockups</span>
+            <span className="hidden sm:inline">Mockup Studio</span>
+            <span className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded-full bg-blue-950/80 border border-blue-700/60 text-blue-300 font-mono">
               20 Ready
             </span>
           </button>
 
           <div
             data-testid="print-spec-summary"
-            className="hidden md:flex items-center gap-2 text-xs text-neutral-400 tabular-nums whitespace-nowrap shrink-0"
+            className="hidden lg:flex items-center gap-2 text-xs text-neutral-400 tabular-nums whitespace-nowrap shrink-0"
           >
             <span>{state.year}</span>
             <span aria-hidden="true">·</span>
@@ -787,12 +1032,52 @@ export default function App() {
           </div>
         </nav>
 
-        {/* Zone 3: Primary Action */}
-        <div className="flex items-center gap-2 shrink-0">
+        {/* Zone 3: Project Save/Open, Help & Export */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+          <input
+            ref={projectFileInputRef}
+            type="file"
+            accept=".json,application/json"
+            className="hidden"
+            onChange={(e) => {
+              const f = e.target.files?.[0];
+              if (f) handleOpenProjectJson(f);
+              e.target.value = '';
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => projectFileInputRef.current?.click()}
+            title="Open Project (.json)"
+            aria-label="Open project JSON file"
+            className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-medium whitespace-nowrap"
+          >
+            <FolderOpen className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Open</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveProjectJson}
+            title="Save Project (.json)"
+            aria-label="Save project JSON file"
+            className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-medium whitespace-nowrap"
+          >
+            <Save className="w-3.5 h-3.5" />
+            <span className="hidden xl:inline">Save</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShortcutsOpen(true)}
+            title="Keyboard Shortcuts (?)"
+            aria-label="Open keyboard shortcuts"
+            className="p-1 sm:p-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+          >
+            <HelpCircle className="w-3.5 h-3.5" />
+          </button>
           <button
             type="button"
             onClick={() => setExportOpen(true)}
-            className="flex items-center gap-1 px-2.5 lg:px-4 py-1.5 lg:py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            className="flex items-center gap-1 px-2 sm:px-3 lg:px-4 py-1 sm:py-1.5 lg:py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export</span>
@@ -876,6 +1161,9 @@ export default function App() {
                   if (target) handleUpdateLayer(id, { locked: !target.locked });
                 }}
                 onRenameLayer={(id, name) => handleUpdateLayer(id, { name })}
+                onBatchRenameLayers={handleBatchRenameLayers}
+                onGroupSelected={handleGroupSelected}
+                onUngroupSelected={handleUngroupSelected}
                 onDuplicateLayer={handleDuplicateLayer}
                 onDeleteLayer={handleDeleteLayer}
                 onAddLayer={handleAddLayer}
@@ -922,6 +1210,8 @@ export default function App() {
                 }
                 onChangeAspectRatio={handleChangeAspectRatio}
                 onManualReflow={handleManualReflow}
+                onApplyLayoutToAllMonths={handleApplyLayoutToAllMonths}
+                onOpenSpecialDaysModal={() => setSpecialDaysOpen(true)}
                 onUpdateBackground={handleUpdateBackground}
                 onApplyBackgroundToAllMonths={handleApplyBackgroundToAllMonths}
               />
@@ -941,6 +1231,7 @@ export default function App() {
                   alignTarget={alignTarget}
                   snapEnabled={state.snapEnabled}
                   gridVisible={gridVisible}
+                  rulersVisible={!!state.showRulers}
                   anySelectedLocked={anySelectedLocked}
                   zoomMode={zoomMode}
                   canUndo={history.length > 0}
@@ -987,6 +1278,13 @@ export default function App() {
                     }))
                   }
                   onToggleGrid={handleToggleGridShortcut}
+                  onToggleRulers={() =>
+                    updateStateLive((prev) => ({
+                      ...prev,
+                      showRulers: !prev.showRulers,
+                    }))
+                  }
+                  onOpenShortcuts={() => setShortcutsOpen(true)}
                   onToggleSelectedLock={handleToggleLockShortcut}
                   onChangeZoom={setZoomMode}
                 />
@@ -1012,6 +1310,7 @@ export default function App() {
                   }}
                   onDuplicateLayer={handleDuplicateLayer}
                   onDeleteLayer={handleDeleteLayer}
+                  onChangeZoom={setZoomMode}
                   onUpdateDayNote={(day, text) =>
                     commitState((prev) => ({
                       ...prev,
@@ -1051,6 +1350,8 @@ export default function App() {
               onBackToEditor={() =>
                 updateStateLive((prev) => ({ ...prev, viewMode: 'editor' }))
               }
+              onUpdateMockupConfig={handleUpdateMockupConfig}
+              onSetAllMockupsIncluded={handleSetAllMockupsIncluded}
             />
           )}
         </main>
@@ -1129,6 +1430,9 @@ export default function App() {
                     if (target) handleUpdateLayer(id, { locked: !target.locked });
                   }}
                   onRenameLayer={(id, name) => handleUpdateLayer(id, { name })}
+                  onBatchRenameLayers={handleBatchRenameLayers}
+                  onGroupSelected={handleGroupSelected}
+                  onUngroupSelected={handleUngroupSelected}
                   onDuplicateLayer={handleDuplicateLayer}
                   onDeleteLayer={handleDeleteLayer}
                   onAddLayer={handleAddLayer}
@@ -1175,6 +1479,8 @@ export default function App() {
                   }
                   onChangeAspectRatio={handleChangeAspectRatio}
                   onManualReflow={handleManualReflow}
+                  onApplyLayoutToAllMonths={handleApplyLayoutToAllMonths}
+                  onOpenSpecialDaysModal={() => setSpecialDaysOpen(true)}
                   onUpdateBackground={handleUpdateBackground}
                   onApplyBackgroundToAllMonths={handleApplyBackgroundToAllMonths}
                 />
@@ -1205,11 +1511,28 @@ export default function App() {
         )}
       </div>
 
-      {/* Export Modal */}
+      {/* Modals */}
       <ExportModal
         open={exportOpen}
         onClose={() => setExportOpen(false)}
         state={state}
+        onUpdateState={(patch) => updateStateLive((prev) => ({ ...prev, ...patch }))}
+      />
+
+      <SpecialDaysModal
+        open={specialDaysOpen}
+        onClose={() => setSpecialDaysOpen(false)}
+        year={state.year}
+        selectedMonth={state.selectedMonth}
+        specialDays={state.customSpecialDays ?? []}
+        onChangeSpecialDays={(next) =>
+          commitState((prev) => ({ ...prev, customSpecialDays: next }))
+        }
+      />
+
+      <ShortcutsModal
+        open={shortcutsOpen}
+        onClose={() => setShortcutsOpen(false)}
       />
     </div>
   );

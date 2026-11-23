@@ -1065,3 +1065,77 @@ export function cycleAlignSelectedLayers(
   };
 }
 
+/**
+ * Assigns a shared groupId to multiple selected layers.
+ */
+export function groupSelectedLayers(
+  layers: CanvasLayer[],
+  selectedIds: string[]
+): { layers: CanvasLayer[]; groupId: string | null } {
+  if (selectedIds.length < 2) return { layers, groupId: null };
+  const gid = nextLayerId('group');
+  const selSet = new Set(selectedIds);
+  return {
+    layers: layers.map((l) => (selSet.has(l.id) ? { ...l, groupId: gid } : l)),
+    groupId: gid,
+  };
+}
+
+/**
+ * Removes groupId from any layers in the current selection.
+ */
+export function ungroupSelectedLayers(
+  layers: CanvasLayer[],
+  selectedIds: string[]
+): CanvasLayer[] {
+  const selSet = new Set(selectedIds);
+  const touchedGroups = new Set(
+    layers.filter((l) => selSet.has(l.id) && l.groupId).map((l) => l.groupId!)
+  );
+  if (touchedGroups.size === 0) return layers;
+  return layers.map((l) =>
+    l.groupId && touchedGroups.has(l.groupId) ? { ...l, groupId: undefined } : l
+  );
+}
+
+/**
+ * Expands a single clicked layer ID to include all sibling layers sharing the same groupId.
+ */
+export function expandGroupSelection(
+  layers: CanvasLayer[],
+  clickedId: string
+): string[] {
+  const target = layers.find((l) => l.id === clickedId);
+  if (!target || !target.groupId) return [clickedId];
+  return layers.filter((l) => l.groupId === target.groupId).map((l) => l.id);
+}
+
+/**
+ * Batch renames selected layers with a shared prefix, suffix, and optional sequential index.
+ */
+export function batchRenameLayers(
+  layers: CanvasLayer[],
+  selectedIds: string[],
+  prefix: string,
+  suffix: string,
+  appendNumber: boolean = false
+): CanvasLayer[] {
+  if (selectedIds.length === 0) return layers;
+  const selSet = new Set(selectedIds);
+  const cleanPrefix = prefix;
+  const cleanSuffix = suffix;
+  if (!cleanPrefix && !cleanSuffix && !appendNumber) return layers;
+
+  let counter = 1;
+  return layers.map((l) => {
+    if (!selSet.has(l.id)) return l;
+    const numStr = appendNumber ? ` ${counter++}` : '';
+    const nextName = `${cleanPrefix}${l.name}${cleanSuffix}${numStr}`.trim();
+    return {
+      ...l,
+      name: nextName || l.name,
+    };
+  });
+}
+
+

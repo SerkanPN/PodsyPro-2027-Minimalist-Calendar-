@@ -201,6 +201,13 @@
       color: var(--muted); font-size: 11px; cursor: pointer;
     }
     .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+    .quick-actions-float {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(17, 17, 20, 0.94); border: 1px solid var(--border); border-radius: 10px;
+      padding: 5px 8px; display: none; align-items: center; gap: 4px; z-index: 46;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.45); backdrop-filter: blur(8px);
+    }
+    .quick-actions-float.visible { display: flex; }
     @media (max-width: 1023px) {
       .workspace { flex-direction: column; }
       aside.left-sidebar, aside.right-sidebar { width: 100%; max-height: 36vh; border: none; border-top: 1px solid var(--border); }
@@ -244,6 +251,7 @@
       <div class="toolbar no-print">
         <div class="tool-group">
           <button type="button" id="btn-undo" class="btn btn-xs" title="Undo (Ctrl+Z)">Undo</button>
+          <input type="range" id="history-scrubber" min="0" max="0" value="0" title="History Timeline Scrubber" style="width:76px;accent-color:var(--accent);cursor:pointer;" />
           <button type="button" id="btn-redo" class="btn btn-xs" title="Redo (Ctrl+Shift+Z)">Redo</button>
           <div class="divider-v"></div>
           <button type="button" id="btn-prev-month" class="btn btn-xs">&lt;</button>
@@ -278,6 +286,11 @@
 
       <div class="canvas-viewport" id="canvas-viewport">
         <div class="canvas-sheet" id="canvas-sheet"></div>
+        <div id="quick-actions-float" class="quick-actions-float no-print">
+          <button type="button" id="qa-center" class="btn btn-xs" title="Center on Canvas">Center</button>
+          <button type="button" id="qa-flip-h" class="btn btn-xs" title="Flip Horizontally">Flip H</button>
+          <button type="button" id="qa-flip-v" class="btn btn-xs" title="Flip Vertically">Flip V</button>
+        </div>
       </div>
     </main>
 
@@ -305,38 +318,61 @@
 
 <!-- Export Modal -->
 <div id="export-modal" class="modal-backdrop">
-  <div class="modal-box">
+  <div class="modal-box" style="max-width:680px;">
     <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
       <div>
-        <div style="font-size:14px;font-weight:700;">Export Print Files</div>
+        <div style="font-size:14px;font-weight:700;">Export Print Files &amp; Etsy Listing</div>
         <div style="font-size:11px;color:var(--muted);">Shortest side fixed at 40" · Real physical scale</div>
       </div>
       <button type="button" id="btn-close-export" class="btn btn-xs">Close</button>
     </div>
-    <div style="padding:16px;display:flex;flex-direction:column;gap:12px;">
-      <div class="field-grid" style="grid-template-columns:repeat(3,1fr);">
-        <button type="button" class="btn export-fmt active" data-fmt="png">PNG (300 DPI)</button>
-        <button type="button" class="btn export-fmt" data-fmt="pdf">PDF (Print)</button>
-        <button type="button" class="btn export-fmt" data-fmt="svg">SVG (Vector 40")</button>
-      </div>
-      <div class="field-grid">
-        <div>
-          <span class="field-label">Scope</span>
-          <select id="export-scope" class="input">
-            <option value="current">Single Month</option>
-            <option value="all">All 12 Months</option>
-          </select>
+    <div style="padding:16px;display:flex;flex-direction:column;gap:12px;max-height:74vh;overflow-y:auto;">
+      <div style="display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:start;">
+        <div style="border:1px solid var(--border);border-radius:10px;padding:8px;background:var(--bg-elev);text-align:center;">
+          <div style="font-size:10px;color:var(--muted);margin-bottom:6px;font-weight:600;">LIVE PREVIEW</div>
+          <canvas id="export-preview-cv" style="max-width:100%;max-height:170px;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,0.4);"></canvas>
         </div>
-        <div>
-          <span class="field-label">Resolution (DPI)</span>
-          <select id="export-dpi" class="input">
-            <option value="300">300 DPI — Print Ready (40"+)</option>
-            <option value="150">150 DPI — Medium Proof</option>
-            <option value="72">72 DPI — Quick Preview</option>
-          </select>
+        <div style="display:flex;flex-direction:column;gap:10px;">
+          <div class="field-grid" style="grid-template-columns:repeat(4,1fr);">
+            <button type="button" class="btn export-fmt active" data-fmt="png">PNG</button>
+            <button type="button" class="btn export-fmt" data-fmt="jpeg">JPEG</button>
+            <button type="button" class="btn export-fmt" data-fmt="pdf">PDF</button>
+            <button type="button" class="btn export-fmt" data-fmt="svg">SVG</button>
+          </div>
+          <div class="field-grid">
+            <div>
+              <span class="field-label">Scope</span>
+              <select id="export-scope" class="input">
+                <option value="current">Single Month</option>
+                <option value="all">All 12 Months</option>
+              </select>
+            </div>
+            <div>
+              <span class="field-label">Resolution (DPI)</span>
+              <select id="export-dpi" class="input">
+                <option value="300">300 DPI — Print Ready (40"+)</option>
+                <option value="150">150 DPI — Medium Proof</option>
+                <option value="72">72 DPI — Quick Preview</option>
+              </select>
+            </div>
+          </div>
+          <div id="export-spec-box" class="mono" style="padding:8px 10px;border-radius:8px;background:var(--bg-elev);border:1px solid var(--border);font-size:11px;line-height:1.5;"></div>
+          <label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-size:11px;">
+            <input type="checkbox" id="chk-include-txt" checked /> Include listing &amp; spec (.txt) on export
+          </label>
         </div>
       </div>
-      <div id="export-spec-box" class="mono" style="padding:10px;border-radius:8px;background:var(--bg-elev);border:1px solid var(--border);font-size:11px;line-height:1.6;"></div>
+      <div style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="section-title">
+          <span>Etsy Listing &amp; Specification (.txt)</span>
+          <div style="display:flex;gap:6px;">
+            <input type="text" id="listing-shop-name" class="input" value="musicposter.shop" placeholder="Shop name" style="width:140px;padding:3px 7px;font-size:11px;" />
+            <button type="button" id="btn-copy-spec" class="btn btn-xs">Copy</button>
+            <button type="button" id="btn-dl-spec" class="btn btn-xs">Download .txt</button>
+          </div>
+        </div>
+        <textarea id="export-spec-textarea" class="input mono" rows="6" style="font-size:11px;line-height:1.45;resize:vertical;"></textarea>
+      </div>
       <div id="export-status" style="font-size:11px;color:#60a5fa;min-height:16px;"></div>
     </div>
     <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:space-between;">
@@ -592,12 +628,29 @@
     out['11-25'] = 'Christmas Day';
     return out;
   }
+  function getIsoWeekNumber(y, m, d) {
+    const t = new Date(Date.UTC(y, m, d));
+    const dn = (t.getUTCDay() + 6) % 7;
+    t.setUTCDate(t.getUTCDate() - dn + 3);
+    const ft = t.valueOf();
+    t.setUTCMonth(0, 1);
+    if (t.getUTCDay() !== 4) t.setUTCMonth(0, 1 + ((4 - t.getUTCDay() + 7) % 7));
+    return 1 + Math.ceil((ft - t.valueOf()) / 604800000);
+  }
   function getMoonPhase(y, m, d) {
     const diff = (Date.UTC(y, m, d, 12) - Date.UTC(2000, 0, 6, 18, 14)) / 86400000;
     const age = ((diff % 29.530588853) + 29.530588853) % 29.530588853;
     const targets = [[0,0],[7.38,1],[14.765,2],[22.15,3],[29.53,0]];
     for (const [t, p] of targets) if (Math.abs(age - t) < 0.5) return p;
     return -1;
+  }
+  const BLEND_MODES = ['normal','multiply','screen','overlay','darken','lighten','color-dodge','color-burn','hard-light','soft-light','difference','exclusion'];
+  const SD_STORAGE_KEY = 'podsypro_standalone_special_days_v1';
+  function loadStandaloneSpecialDays() {
+    try { const raw = localStorage.getItem(SD_STORAGE_KEY); return raw ? JSON.parse(raw) : []; } catch { return []; }
+  }
+  function saveStandaloneSpecialDays(arr) {
+    try { localStorage.setItem(SD_STORAGE_KEY, JSON.stringify(arr)); } catch {}
   }
 
   function computePrintDims(rw, rh, dpi = 300) {
@@ -667,6 +720,9 @@
     zoomMode: 'fit',
     selectedIds: ['layer-month-title'],
     dayNotes: {},
+    customSpecialDays: loadStandaloneSpecialDays(),
+    showWeekNumbers: false,
+    shopName: 'musicposter.shop',
     months: ORIGINAL_12.map(t => ({
       theme: { ...t },
       bg: { color: t.bg, imageUrl: '', imageFit: 'cover', imageOpacity: 1, imageScale: 1, imageBlur: 0, overlayColor: '#000000', overlayOpacity: 0 },
@@ -699,8 +755,9 @@
     return JSON.parse(JSON.stringify({
       year: state.year, weekStart: state.weekStart, weekdayFormat: state.weekdayFormat,
       titleFormat: state.titleFormat, holidayPreset: state.holidayPreset,
+      showWeekNumbers: state.showWeekNumbers,
       aspectRatio: state.aspectRatio, activePaletteId: state.activePaletteId,
-      dayNotes: state.dayNotes, months: state.months
+      dayNotes: state.dayNotes, customSpecialDays: state.customSpecialDays, months: state.months
     }));
   }
   function pushHistory() {
@@ -710,7 +767,16 @@
   }
   function restoreSnapshot(snap) {
     Object.assign(state, snap);
+    saveStandaloneSpecialDays(state.customSpecialDays || []);
     renderAll();
+  }
+  function scrubHistoryTo(idx) {
+    const timeline = [...history, cloneStateSnapshot(), ...[...redoStack].reverse()];
+    if (idx < 0 || idx >= timeline.length) return;
+    const target = timeline[idx];
+    history = timeline.slice(0, idx);
+    redoStack = timeline.slice(idx + 1).reverse();
+    restoreSnapshot(target);
   }
 
   function syncSystemicAcrossMonths(sourceLayers) {
@@ -880,8 +946,11 @@
         let inner = '';
         if (d >= 1 && d <= dim) {
           const nk = `${state.year}-${monthIdx}-${d}`;
-          const rawN = state.dayNotes[nk] !== undefined ? state.dayNotes[nk] : (holidays[`${monthIdx}-${d}`] || '');
+          const sdMatch = (state.customSpecialDays || []).find(sd => sd.month === monthIdx && sd.day === d && (sd.isAnnual !== false || sd.year === state.year));
+          const rawN = state.dayNotes[nk] !== undefined ? state.dayNotes[nk] : (sdMatch ? `${sdMatch.emoji ? sdMatch.emoji + ' ' : ''}${sdMatch.title}` : (holidays[`${monthIdx}-${d}`] || ''));
           const note = formatCase(rawN, layer.textTransform);
+          const noteCol = sdMatch && state.dayNotes[nk] === undefined ? `color:${sdMatch.color||layer.color};` : '';
+          const weekNum = state.showWeekNumbers && col === 0 ? `<span class="mono" style="font-size:${Math.max(5,noteFs*0.85)}px;opacity:0.55;margin-left:auto;">W${getIsoWeekNumber(state.year, monthIdx, d)}</span>` : '';
           const moon = layer.showMoons !== false ? getMoonPhase(state.year, monthIdx, d) : -1;
           const ms = dayFs * 0.76;
           const moonBg = moon === 0 ? layer.color : moon === 1 ? `linear-gradient(90deg,${layer.color} 50%,transparent 50%)` : moon === 3 ? `linear-gradient(270deg,${layer.color} 50%,transparent 50%)` : 'transparent';
@@ -889,8 +958,9 @@
             <div style="display:flex;align-items:center;gap:3px;line-height:1;">
               <span class="mono" style="font-size:${dayFs}px;font-weight:700;">${d}</span>
               ${moon >= 0 ? `<span style="display:inline-block;width:${ms}px;height:${ms}px;border-radius:999px;border:${Math.max(1,ms*0.12)}px solid ${layer.color};background:${moonBg};"></span>` : ''}
+              ${weekNum}
             </div>
-            ${note ? `<div style="margin-top:2px;font-size:${noteFs}px;line-height:1.18;font-weight:600;overflow:hidden;word-break:break-word;">${escHtml(note)}</div>` : ''}
+            ${note ? `<div style="margin-top:2px;font-size:${noteFs}px;line-height:1.18;font-weight:600;overflow:hidden;word-break:break-word;${noteCol}">${escHtml(note)}</div>` : ''}
           </div>`;
         }
         cells += `<div data-cal-day="${d>=1&&d<=dim?d:''}" style="position:relative;min-width:0;min-height:0;overflow:hidden;border-right:${sw}px solid ${layer.color};border-bottom:${sw}px solid ${layer.color};padding:${pad}px;${wkTint}">${inner}</div>`;
@@ -972,7 +1042,12 @@
         handles = dirs.map(([d,t,lf,cur]) => `<div class="handle" data-resize="${d}" data-lid="${l.id}" style="top:${t};left:${lf};cursor:${cur};"></div>`).join('') +
           `<div class="rotate-handle" data-rotate-lid="${l.id}" title="Rotate">↻</div>`;
       }
-      html += `<div class="${cls}" data-lid="${l.id}" style="left:${l.x}%;top:${l.y}%;width:${l.width}%;height:${l.height}%;opacity:${l.opacity};z-index:${l.zIndex};${l.rotation?`transform:rotate(${l.rotation}deg);`:''}">
+      const trParts = [];
+      if (l.rotation) trParts.push(`rotate(${l.rotation}deg)`);
+      if (l.flipX || l.flipY) trParts.push(`scale(${l.flipX?-1:1}, ${l.flipY?-1:1})`);
+      const trStyle = trParts.length ? `transform:${trParts.join(' ')};` : '';
+      const blendStyle = l.blendMode && l.blendMode !== 'normal' ? `mix-blend-mode:${l.blendMode};` : '';
+      html += `<div class="${cls}" data-lid="${l.id}" style="left:${l.x}%;top:${l.y}%;width:${l.width}%;height:${l.height}%;opacity:${l.opacity};z-index:${l.zIndex};${trStyle}${blendStyle}">
         ${buildLayerInnerHtml(l, state.selectedMonth, w, h)}
         <div class="layer-outline">${handles}</div>
       </div>`;
@@ -997,6 +1072,8 @@
 
   function renderFloatingBar() {
     const bar = document.getElementById('floating-bar');
+    const qa = document.getElementById('quick-actions-float');
+    if (qa) qa.classList.toggle('visible', state.selectedIds.length > 0);
     if (state.selectedIds.length === 1) {
       const l = state.months[state.selectedMonth].layers.find(x => x.id === state.selectedIds[0]);
       if (!l) { bar.className = 'floating-bar no-print'; return; }
@@ -1400,6 +1477,23 @@
             <button type="button" class="btn btn-xs" id="add-img-btn">+ Image</button>
             <button type="button" class="btn btn-xs" id="add-sticker-btn">+ Sticker</button>
           </div>
+          ${state.selectedIds.length >= 2 ? `<div style="margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);display:flex;flex-direction:column;gap:6px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <span style="font-size:11px;font-weight:600;">${state.selectedIds.length} Selected</span>
+              <div style="display:flex;gap:4px;">
+                <button type="button" class="btn btn-xs" id="btn-group-sel">Group</button>
+                <button type="button" class="btn btn-xs" id="btn-ungroup-sel">Ungroup</button>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:4px;">
+              <input type="text" id="batch-prefix" class="input" placeholder="Prefix..." style="font-size:11px;padding:4px 6px;" />
+              <input type="text" id="batch-suffix" class="input" placeholder="Suffix..." style="font-size:11px;padding:4px 6px;" />
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <label style="display:flex;align-items:center;gap:4px;font-size:10px;color:var(--muted);cursor:pointer;"><input type="checkbox" id="batch-num" checked /> # Seq</label>
+              <button type="button" class="btn btn-xs btn-primary" id="btn-batch-rename">Batch Rename</button>
+            </div>
+          </div>` : ''}
           ${coreOpts.length ? `<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px;">${coreOpts.map(([k,lbl]) => `<button type="button" class="btn btn-xs" data-restore-kind="${k}">+ ${lbl}</button>`).join('')}</div>`:''}
         </div>
         <div style="display:flex;flex-direction:column;gap:6px;">
@@ -1407,7 +1501,7 @@
             const sel = state.selectedIds.includes(l.id);
             return `<div class="layer-card ${sel?'selected':''}">
               <div class="layer-card-top">
-                <span class="layer-card-name ${l.visible?'':'hidden-layer'}" data-sel-lid="${l.id}">${escHtml(l.name)}</span>
+                <span class="layer-card-name ${l.visible?'':'hidden-layer'}" data-sel-lid="${l.id}">${l.groupId ? '<span class="mono" style="font-size:9px;background:var(--accent-soft);color:#60a5fa;padding:1px 3px;border-radius:3px;margin-right:4px;">GRP</span>' : ''}${escHtml(l.name)}</span>
                 <button type="button" class="btn btn-xs" data-vis-lid="${l.id}">${l.visible?'Hide':'Show'}</button>
                 <button type="button" class="btn btn-xs" data-lock-lid="${l.id}">${l.locked?'Unlock':'Lock'}</button>
               </div>
@@ -1438,11 +1532,40 @@
         document.querySelectorAll('[data-left-tab]').forEach(x => x.classList.toggle('active', x.dataset.leftTab === 'stickers'));
         renderLeftPanel();
       };
+      if (state.selectedIds.length >= 2) {
+        el.querySelector('#btn-group-sel').onclick = () => {
+          pushHistory();
+          const gid = 'grp-' + Date.now().toString(36);
+          const set = new Set(state.selectedIds);
+          syncSystemicAcrossMonths(m.layers.map(l => set.has(l.id) ? { ...l, groupId: gid } : l));
+          renderAll();
+        };
+        el.querySelector('#btn-ungroup-sel').onclick = () => {
+          pushHistory();
+          const set = new Set(state.selectedIds);
+          syncSystemicAcrossMonths(m.layers.map(l => set.has(l.id) ? { ...l, groupId: undefined } : l));
+          renderAll();
+        };
+        el.querySelector('#btn-batch-rename').onclick = () => {
+          const pre = el.querySelector('#batch-prefix').value || '';
+          const suf = el.querySelector('#batch-suffix').value || '';
+          const seq = el.querySelector('#batch-num').checked;
+          if (!pre && !suf && !seq) return;
+          pushHistory();
+          const set = new Set(state.selectedIds);
+          let c = 1;
+          syncSystemicAcrossMonths(m.layers.map(l => !set.has(l.id) ? l : { ...l, name: `${pre}${l.name}${suf}${seq ? ' ' + (c++) : ''}`.trim() || l.name }));
+          renderAll();
+        };
+      }
       el.querySelectorAll('[data-restore-kind]').forEach(b => b.onclick = () => addLayer(b.dataset.restoreKind));
       el.querySelectorAll('[data-sel-lid]').forEach(b => b.onclick = (e) => {
         const lid = b.dataset.selLid;
         if (e.shiftKey) state.selectedIds = state.selectedIds.includes(lid) ? state.selectedIds.filter(x=>x!==lid) : [...state.selectedIds, lid];
-        else state.selectedIds = [lid];
+        else {
+          const clicked = m.layers.find(x => x.id === lid);
+          state.selectedIds = clicked?.groupId ? m.layers.filter(x => x.groupId === clicked.groupId).map(x => x.id) : [lid];
+        }
         renderAll();
       });
       el.querySelectorAll('[data-vis-lid]').forEach(b => b.onclick = () => { const l = m.layers.find(x=>x.id===b.dataset.visLid); if (l) updateLayerProp(l.id, { visible: !l.visible }); });
@@ -1579,6 +1702,27 @@
           <div><span class="field-label">Weekday Labels</span><select id="inp-wfmt" class="input"><option value="short" ${state.weekdayFormat==='short'?'selected':''}>3-Letter</option><option value="letter" ${state.weekdayFormat==='letter'?'selected':''}>1-Letter</option><option value="full" ${state.weekdayFormat==='full'?'selected':''}>Full Name</option></select></div>
           <div><span class="field-label">Holidays</span><select id="inp-hol" class="input"><option value="us" ${state.holidayPreset==='us'?'selected':''}>US Federal</option><option value="none" ${state.holidayPreset==='none'?'selected':''}>None</option></select></div>
         </div>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin-top:8px;font-size:11px;">
+          <input type="checkbox" id="inp-weeknum" ${state.showWeekNumbers?'checked':''} /> Show ISO Week Numbers (W1..W53)
+        </label>
+        <button type="button" id="btn-sync-all-layout" class="btn btn-xs" style="width:100%;margin-top:8px;">Apply Current Month Layout to All 12 Months</button>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px;">
+        <div class="section-title"><span>Custom Special Days (${(state.customSpecialDays||[]).length})</span></div>
+        <div style="display:grid;grid-template-columns:1fr 54px;gap:4px;margin-bottom:6px;">
+          <select id="sd-month" class="input">${UI_MONTHS.map((mn,i)=>`<option value="${i}" ${i===state.selectedMonth?'selected':''}>${mn}</option>`).join('')}</select>
+          <input id="sd-day" type="number" min="1" max="31" value="14" class="input mono" />
+        </div>
+        <div style="display:flex;gap:4px;margin-bottom:6px;">
+          <input id="sd-emoji" type="text" value="🎂" class="input" style="width:42px;text-align:center;" />
+          <input id="sd-title" type="text" placeholder="Birthday, Anniversary..." class="input" style="flex:1;" />
+          <input id="sd-color" type="color" value="#ec4899" style="width:28px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
+        </div>
+        <button type="button" id="btn-add-sd" class="btn btn-xs btn-primary" style="width:100%;">+ Add Special Day</button>
+        ${(state.customSpecialDays||[]).length ? `<div style="margin-top:8px;max-height:110px;overflow-y:auto;display:flex;flex-direction:column;gap:4px;">${state.customSpecialDays.map(sd=>`<div style="display:flex;justify-content:space-between;align-items:center;padding:4px 6px;border:1px solid var(--border);border-radius:6px;background:var(--bg-elev);font-size:11px;">
+          <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${sd.emoji||''} ${UI_MONTHS[sd.month].slice(0,3)} ${sd.day}: ${escHtml(sd.title)}</span>
+          <button type="button" class="btn btn-xs" data-del-sd="${sd.id}" style="color:var(--danger);padding:1px 5px;">×</button>
+        </div>`).join('')}</div>`:''}
       </div>
       <div style="border-top:1px solid var(--border);padding-top:12px;">
         <div class="section-title"><span>Canvas Orientation &amp; Ratio</span><button type="button" id="btn-swap-ratio" class="btn btn-xs">Swap</button></div>
@@ -1615,6 +1759,32 @@
     el.querySelector('#inp-wstart').onchange = (e) => { pushHistory(); state.weekStart = Number(e.target.value); renderAll(); };
     el.querySelector('#inp-wfmt').onchange = (e) => { pushHistory(); state.weekdayFormat = e.target.value; renderAll(); };
     el.querySelector('#inp-hol').onchange = (e) => { pushHistory(); state.holidayPreset = e.target.value; renderAll(); };
+    el.querySelector('#inp-weeknum').onchange = (e) => { pushHistory(); state.showWeekNumbers = e.target.checked; renderAll(); };
+    el.querySelector('#btn-sync-all-layout').onclick = () => { pushHistory(); syncSystemicAcrossMonths(m.layers); renderAll(); };
+    el.querySelector('#btn-add-sd').onclick = () => {
+      const title = (el.querySelector('#sd-title').value || '').trim();
+      if (!title) return;
+      pushHistory();
+      const sd = {
+        id: 'sd-' + Date.now().toString(36),
+        month: Number(el.querySelector('#sd-month').value),
+        day: Math.max(1, Math.min(31, Number(el.querySelector('#sd-day').value) || 1)),
+        emoji: (el.querySelector('#sd-emoji').value || '').trim(),
+        title,
+        color: el.querySelector('#sd-color').value || '#ec4899',
+        isAnnual: true,
+        year: state.year,
+      };
+      state.customSpecialDays = [...(state.customSpecialDays || []), sd];
+      saveStandaloneSpecialDays(state.customSpecialDays);
+      renderAll();
+    };
+    el.querySelectorAll('[data-del-sd]').forEach(b => b.onclick = () => {
+      pushHistory();
+      state.customSpecialDays = (state.customSpecialDays || []).filter(x => x.id !== b.dataset.delSd);
+      saveStandaloneSpecialDays(state.customSpecialDays);
+      renderAll();
+    });
     el.querySelectorAll('[data-rcat]').forEach(b => b.onclick = () => { state.ratioCat = b.dataset.rcat; renderLeftPanel(); });
     el.querySelector('#btn-swap-ratio').onclick = () => changeAspectRatio({ id:'custom', label:`${state.aspectRatio.h}:${state.aspectRatio.w}`, w:state.aspectRatio.h, h:state.aspectRatio.w });
     el.querySelectorAll('[data-ratio-id]').forEach(b => b.onclick = () => changeAspectRatio(RATIOS.find(r=>r.id===b.dataset.ratioId)));
@@ -1719,6 +1889,10 @@
           <div><span class="field-label">Rotation (°)</span><input id="irot" type="number" step="1" min="-180" max="180" class="input mono" value="${l.rotation}" ${l.locked?'disabled':''} /></div>
           <div><span class="field-label">Opacity (<span id="iop-val">${opPct}</span>%)</span><input id="iop" type="range" min="0" max="100" step="1" value="${opPct}" style="width:100%;margin-top:6px;" /></div>
         </div>
+        <div style="margin-top:8px;">
+          <span class="field-label">Blend Mode</span>
+          <select id="iblend" class="input">${BLEND_MODES.map(bm => `<option value="${bm}" ${(l.blendMode||'normal')===bm?'selected':''}>${bm}</option>`).join('')}</select>
+        </div>
       </div>
       ${l.kind !== 'image' ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
         <div class="section-title"><span>Color (This Month)</span></div>
@@ -1780,6 +1954,7 @@
       syncSystemicAcrossMonths(layers);
       renderStage();
     };
+    el.querySelector('#iblend').onchange = e => updateLayerProp(l.id, { blendMode: e.target.value });
     el.querySelectorAll('[data-pick-sticker]').forEach(b => b.onclick = () => {
       const st = STICKERS.find(x => x.id === b.dataset.pickSticker);
       if (st) updateLayerProp(l.id, { stickerId: st.id, name: `Sticker: ${st.name}` });
@@ -1937,9 +2112,11 @@
       const ff = fontStack(l.fontFamily);
       ctx.save();
       ctx.globalAlpha = l.opacity;
-      if (l.rotation) {
+      if (l.blendMode && l.blendMode !== 'normal') ctx.globalCompositeOperation = l.blendMode === 'normal' ? 'source-over' : l.blendMode;
+      if (l.rotation || l.flipX || l.flipY) {
         ctx.translate(lx + lw/2, ly + lh/2);
-        ctx.rotate((l.rotation * Math.PI)/180);
+        if (l.rotation) ctx.rotate((l.rotation * Math.PI)/180);
+        if (l.flipX || l.flipY) ctx.scale(l.flipX?-1:1, l.flipY?-1:1);
         ctx.translate(-(lx + lw/2), -(ly + lh/2));
       }
       if (l.kind === 'monthTitle') {
@@ -1996,6 +2173,12 @@
           ctx.fillStyle=l.color; ctx.textAlign='left'; ctx.textBaseline='top';
           ctx.font = `700 ${dayFs}px ${ff}`;
           ctx.fillText(String(d), cx+pad, cy+pad);
+          if (state.showWeekNumbers && col === 0) {
+            ctx.save(); ctx.globalAlpha *= 0.55; ctx.textAlign = 'right';
+            ctx.font = `600 ${Math.max(6, noteFs*0.85)}px ${ff}`;
+            ctx.fillText(`W${getIsoWeekNumber(state.year, monthIdx, d)}`, cx + colW - pad, cy + pad);
+            ctx.restore();
+          }
           if (l.showMoons !== false) {
             const moon = getMoonPhase(state.year, monthIdx, d);
             if (moon >= 0) {
@@ -2005,10 +2188,15 @@
               if (moon===1||moon===3) { ctx.beginPath(); ctx.arc(mx,my,r,moon===1?Math.PI*0.5:-Math.PI*0.5,moon===1?Math.PI*1.5:Math.PI*0.5); ctx.closePath(); ctx.fill(); }
             }
           }
-          const nk=`${state.year}-${monthIdx}-${d}`, rawN = state.dayNotes[nk]!==undefined?state.dayNotes[nk]:(holidays[`${monthIdx}-${d}`]||'');
+          const nk=`${state.year}-${monthIdx}-${d}`;
+          const sdMatch=(state.customSpecialDays||[]).find(sd=>sd.month===monthIdx&&sd.day===d&&(sd.isAnnual!==false||sd.year===state.year));
+          const rawN = state.dayNotes[nk]!==undefined?state.dayNotes[nk]:(sdMatch?`${sdMatch.emoji?sdMatch.emoji+' ':''}${sdMatch.title}`:(holidays[`${monthIdx}-${d}`]||''));
           if (rawN) {
+            ctx.save();
+            if (sdMatch && state.dayNotes[nk]===undefined && sdMatch.color) ctx.fillStyle = sdMatch.color;
             ctx.font = `600 ${noteFs}px ${ff}`;
             ctx.fillText(formatCase(rawN, l.textTransform), cx+pad, cy+pad+dayFs*1.25, colW - pad*2);
+            ctx.restore();
           }
         }
       } else if (l.kind === 'text') {
@@ -2144,12 +2332,54 @@
         const s = Math.min(lw, lh);
         inner = `<svg x="${(lx+(lw-s)/2).toFixed(1)}" y="${(ly+(lh-s)/2).toFixed(1)}" width="${s.toFixed(1)}" height="${s.toFixed(1)}" viewBox="0 0 64 64" color="${esc(l.color)}">${st.paths}</svg>`;
       }
-      out.push(`<g opacity="${l.opacity}"${tr}>${inner}</g>`);
+      const blendSt = l.blendMode && l.blendMode !== 'normal' ? ` style="mix-blend-mode:${l.blendMode}"` : '';
+      out.push(`<g opacity="${l.opacity}"${tr}${blendSt}>${inner}</g>`);
     }
 
     const fSize = Math.max(10, shortest * 0.0155);
     out.push(`<text x="${(W/2).toFixed(1)}" y="${(H*0.978).toFixed(1)}" font-family="'Plus Jakarta Sans', system-ui, sans-serif" font-size="${fSize.toFixed(1)}" font-weight="600" letter-spacing="0.14em" fill="${esc(m.theme.ink)}" opacity="0.72" text-anchor="middle">${BRAND_FOOTER}</text>`);
     return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${dims.widthIn}in" height="${dims.heightIn}in" viewBox="0 0 ${W} ${H}">${out.join('\n')}</svg>`;
+  }
+
+  function generateListingSpecText() {
+    const pal = PALETTES.find(p => p.id === state.activePaletteId) || PALETTES[0];
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, Number(document.getElementById('export-dpi')?.value||300));
+    const shop = (state.shopName || 'musicposter.shop').trim() || 'musicposter.shop';
+    const font = state.months[state.selectedMonth].layers.find(l => l.kind === 'monthTitle')?.fontFamily || 'Dela Gothic One';
+    const monthLines = state.months.map((m, i) => `${UI_MONTHS[i]} — ${pal.name} — BG ${m.theme.bg} · Title ${m.theme.title} · Ink ${m.theme.ink} · Accent ${m.theme.accent}`);
+    return [
+      'TITLE:',
+      `${state.year} Printable Wall Calendar | ${pal.name} | Minimalist Monthly Planner | Instant Download`,
+      '',
+      '✦ WHAT YOU GET ✦',
+      `• 12 monthly pages for ${state.year}`,
+      `• 20 languages with native scripts`,
+      `• Print size: ${state.aspectRatio.label} (${dims.widthIn}"×${dims.heightIn}") at ${dims.dpi} DPI`,
+      `• File formats: PNG, JPEG, PDF & SVG`,
+      `• Weeks start on ${state.weekStart === 0 ? 'Sunday' : 'Monday'}`,
+      `• US federal holidays + ${(state.customSpecialDays||[]).length} custom special days`,
+      '',
+      '✦ DESIGN DETAILS ✦',
+      `Theme: ${pal.name} (${pal.category}) / Font: ${font}`,
+      '',
+      '✦ MONTH BY MONTH ✦',
+      ...monthLines,
+      '',
+      '✦ PLEASE NOTE ✦',
+      '• Digital download only. For personal use only.',
+      `Thank you for supporting ${shop}!`,
+    ].join('\n');
+  }
+
+  async function renderExportPreviewThumb() {
+    const cv = document.getElementById('export-preview-cv');
+    if (!cv) return;
+    const a = state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h);
+    const pw = a >= 1 ? 260 : Math.round(260 * a);
+    const ph = a >= 1 ? Math.round(260 / a) : 260;
+    const rendered = await renderMonthToCanvas(state.selectedMonth, pw, ph);
+    cv.width = pw; cv.height = ph;
+    cv.getContext('2d').drawImage(rendered, 0, 0);
   }
 
   async function runExport() {
@@ -2160,6 +2390,11 @@
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
     const indices = scope === 'all' ? Array.from({length:12},(_,i)=>i) : [state.selectedMonth];
 
+    if (document.getElementById('chk-include-txt')?.checked) {
+      const txt = document.getElementById('export-spec-textarea')?.value || generateListingSpecText();
+      downloadBlob(new Blob([txt], { type:'text/plain;charset=utf-8' }), `podsypro-${state.year}-listing-spec.txt`);
+    }
+
     if (exportFmt === 'svg') {
       for (const mIdx of indices) {
         const svg = buildMonthSvg(mIdx);
@@ -2169,17 +2404,22 @@
       return;
     }
 
-    if (exportFmt === 'png') {
+    if (exportFmt === 'png' || exportFmt === 'jpeg') {
       const safeScale = Math.min(1, 8192 / Math.max(dims.widthPx, dims.heightPx));
       const rw = Math.round(dims.widthPx * safeScale), rh = Math.round(dims.heightPx * safeScale);
       for (const mIdx of indices) {
         const cv = await renderMonthToCanvas(mIdx, rw, rh);
-        const rawBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
-        const bytes = new Uint8Array(await rawBlob.arrayBuffer());
-        const withDpi = injectPngPhys(bytes, dpi);
-        downloadBlob(new Blob([withDpi], { type:'image/png' }), `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in-${dpi}dpi.png`);
+        if (exportFmt === 'jpeg') {
+          const rawBlob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.94));
+          downloadBlob(rawBlob, `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in-${dpi}dpi.jpg`);
+        } else {
+          const rawBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
+          const bytes = new Uint8Array(await rawBlob.arrayBuffer());
+          const withDpi = injectPngPhys(bytes, dpi);
+          downloadBlob(new Blob([withDpi], { type:'image/png' }), `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in-${dpi}dpi.png`);
+        }
       }
-      status.textContent = `PNG exported (${dims.widthIn}" × ${dims.heightIn}" @ ${dpi} DPI metadata).`;
+      status.textContent = `${exportFmt.toUpperCase()} exported (${dims.widthIn}" × ${dims.heightIn}" @ ${dpi} DPI).`;
       return;
     }
 
@@ -2215,6 +2455,13 @@
     document.getElementById('active-month-label').textContent = `${UI_MONTHS[state.selectedMonth]} ${state.year}`;
     document.getElementById('btn-undo').disabled = history.length === 0;
     document.getElementById('btn-redo').disabled = redoStack.length === 0;
+    const scrub = document.getElementById('history-scrubber');
+    if (scrub) {
+      const total = history.length + redoStack.length;
+      scrub.max = String(total);
+      scrub.value = String(history.length);
+      scrub.disabled = total === 0;
+    }
     const mCur = state.months[state.selectedMonth];
     const gridOn = mCur.layers.some(l => l.kind === 'calendarGrid' && l.visible);
     const selLocked = state.selectedIds.length > 0 && mCur.layers.some(l => state.selectedIds.includes(l.id) && l.locked);
@@ -2252,6 +2499,34 @@
   document.getElementById('btn-next-month').onclick = () => { state.selectedMonth = (state.selectedMonth + 1) % 12; renderAll(); };
   document.getElementById('btn-undo').onclick = () => { if (!history.length) return; redoStack.push(cloneStateSnapshot()); restoreSnapshot(history.pop()); };
   document.getElementById('btn-redo').onclick = () => { if (!redoStack.length) return; history.push(cloneStateSnapshot()); restoreSnapshot(redoStack.pop()); };
+  document.getElementById('history-scrubber').oninput = (e) => scrubHistoryTo(Number(e.target.value));
+  document.getElementById('qa-center').onclick = () => {
+    const layers = state.months[state.selectedMonth].layers;
+    const sel = layers.filter(l => state.selectedIds.includes(l.id) && !l.locked);
+    if (!sel.length) return;
+    pushHistory();
+    const gb = getGroupBounds(sel);
+    const dx = (100 - gb.width)/2 - gb.x, dy = (100 - gb.height)/2 - gb.y;
+    const set = new Set(sel.map(x => x.id));
+    syncSystemicAcrossMonths(layers.map(l => !set.has(l.id) ? l : { ...l, x: Math.round((l.x+dx)*100)/100, y: Math.round((l.y+dy)*100)/100 }));
+    renderAll();
+  };
+  document.getElementById('qa-flip-h').onclick = () => {
+    const layers = state.months[state.selectedMonth].layers;
+    const set = new Set(state.selectedIds);
+    if (!set.size) return;
+    pushHistory();
+    syncSystemicAcrossMonths(layers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, flipX: !l.flipX }));
+    renderAll();
+  };
+  document.getElementById('qa-flip-v').onclick = () => {
+    const layers = state.months[state.selectedMonth].layers;
+    const set = new Set(state.selectedIds);
+    if (!set.size) return;
+    pushHistory();
+    syncSystemicAcrossMonths(layers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, flipY: !l.flipY }));
+    renderAll();
+  };
   document.getElementById('btn-snap').onclick = () => { state.snapEnabled = !state.snapEnabled; renderAll(); };
   document.getElementById('btn-zoom-fit').onclick = () => { state.zoomMode = 'fit'; renderAll(); };
   document.getElementById('btn-zoom-out').onclick = () => { const c = state.zoomMode==='fit'?1:state.zoomMode; state.zoomMode = Math.max(0.4, Math.round((c-0.15)*100)/100); renderAll(); };
@@ -2271,7 +2546,24 @@
     const dpi = Number(document.getElementById('export-dpi').value);
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
     document.getElementById('export-spec-box').innerHTML = `Physical: ${dims.widthIn}" × ${dims.heightIn}" (40" shortest side)<br/>Resolution: ${dims.widthPx.toLocaleString()} × ${dims.heightPx.toLocaleString()} px @ ${dpi} DPI`;
+    document.getElementById('export-spec-textarea').value = generateListingSpecText();
+    renderExportPreviewThumb();
     document.getElementById('export-modal').classList.add('open');
+  };
+  document.getElementById('listing-shop-name').oninput = (e) => {
+    state.shopName = e.target.value;
+    document.getElementById('export-spec-textarea').value = generateListingSpecText();
+  };
+  document.getElementById('btn-copy-spec').onclick = () => {
+    const txt = document.getElementById('export-spec-textarea').value;
+    navigator.clipboard?.writeText(txt).catch(()=>{});
+    const b = document.getElementById('btn-copy-spec');
+    b.textContent = 'Copied!';
+    setTimeout(() => b.textContent = 'Copy', 1800);
+  };
+  document.getElementById('btn-dl-spec').onclick = () => {
+    const txt = document.getElementById('export-spec-textarea').value;
+    downloadBlob(new Blob([txt], { type:'text/plain;charset=utf-8' }), `podsypro-${state.year}-listing-spec.txt`);
   };
   document.getElementById('btn-close-export').onclick = () => document.getElementById('export-modal').classList.remove('open');
   document.querySelectorAll('.export-fmt').forEach(b => b.onclick = () => {

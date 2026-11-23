@@ -34,6 +34,8 @@ interface CanvasSettingsPanelProps {
   onUpdateState: (patch: Partial<StudioState>) => void;
   onChangeAspectRatio: (ratio: AspectRatio) => void;
   onManualReflow: () => void;
+  onApplyLayoutToAllMonths?: () => void;
+  onOpenSpecialDaysModal?: () => void;
   onUpdateBackground: (patch: Partial<BackgroundConfig>) => void;
   onApplyBackgroundToAllMonths: () => void;
 }
@@ -43,6 +45,8 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
   onUpdateState,
   onChangeAspectRatio,
   onManualReflow,
+  onApplyLayoutToAllMonths,
+  onOpenSpecialDaysModal,
   onUpdateBackground,
   onApplyBackgroundToAllMonths,
 }) => {
@@ -51,6 +55,7 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
   const [newDayDate, setNewDayDate] = useState<number>(1);
   const [newDayTitle, setNewDayTitle] = useState<string>('');
   const [newDayColor, setNewDayColor] = useState<string>('#ef4444');
+  const [newDayAnnual, setNewDayAnnual] = useState<boolean>(true);
 
   const bgFileRef = useRef<HTMLInputElement>(null);
   const bg = state.months[state.selectedMonth].background;
@@ -64,6 +69,7 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
       day: newDayDate,
       title: newDayTitle.trim(),
       color: newDayColor,
+      isAnnual: newDayAnnual,
     };
     const updated = [...(state.customSpecialDays || []), newDay];
     onUpdateState({ customSpecialDays: updated });
@@ -216,10 +222,71 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
             }
             className="w-full px-2 py-1.5 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100"
           >
-            <option value="us">US Federal Holidays</option>
-            <option value="none">No Holidays (Custom Notes Only)</option>
+            <option value="us">US & Worldwide Holidays</option>
+            <option value="none">No Built-in Holidays (Custom Only)</option>
           </select>
         </label>
+
+        {/* Calendar Display & Print Safety Options */}
+        <div className="pt-1 space-y-1.5">
+          <label className="flex items-center gap-2 text-xs text-neutral-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(state.showWeekNumbers)}
+              onChange={(e) => onUpdateState({ showWeekNumbers: e.target.checked })}
+              className="accent-blue-500"
+            />
+            <span>Show ISO week numbers on grid</span>
+          </label>
+          <label className="flex items-center gap-2 text-xs text-neutral-200 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={Boolean(state.showRulers)}
+              onChange={(e) => onUpdateState({ showRulers: e.target.checked })}
+              className="accent-blue-500"
+            />
+            <span>Show inch rulers overlay (40&quot; print scale)</span>
+          </label>
+          <div className="grid grid-cols-3 gap-1 pt-0.5">
+            <label className="flex items-center gap-1 text-[11px] text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(state.showBleed)}
+                onChange={(e) => onUpdateState({ showBleed: e.target.checked })}
+                className="accent-rose-500"
+              />
+              <span>Bleed</span>
+            </label>
+            <label className="flex items-center gap-1 text-[11px] text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(state.showSafeArea)}
+                onChange={(e) => onUpdateState({ showSafeArea: e.target.checked })}
+                className="accent-cyan-500"
+              />
+              <span>Safe Area</span>
+            </label>
+            <label className="flex items-center gap-1 text-[11px] text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(state.showCropMarks)}
+                onChange={(e) => onUpdateState({ showCropMarks: e.target.checked })}
+                className="accent-amber-500"
+              />
+              <span>Crop Marks</span>
+            </label>
+          </div>
+        </div>
+
+        {onApplyLayoutToAllMonths && (
+          <button
+            type="button"
+            onClick={onApplyLayoutToAllMonths}
+            className="w-full py-1.5 px-2.5 rounded-lg bg-blue-950/50 border border-blue-700/60 hover:bg-blue-900/60 text-xs font-semibold text-blue-200 transition-colors"
+          >
+            Apply This Month&apos;s Layout to All 12 Months
+          </button>
+        )}
       </section>
 
       {/* Unlimited Custom Special Days */}
@@ -293,7 +360,37 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
               Add
             </button>
           </div>
+          <div className="flex items-center justify-between pt-0.5">
+            <label className="flex items-center gap-1.5 text-[11px] text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={newDayAnnual}
+                onChange={(e) => setNewDayAnnual(e.target.checked)}
+                className="accent-blue-500"
+              />
+              <span>Repeat every year</span>
+            </label>
+            {onOpenSpecialDaysModal && (
+              <button
+                type="button"
+                onClick={onOpenSpecialDaysModal}
+                className="text-[11px] font-medium text-blue-400 hover:text-blue-300 underline"
+              >
+                Bulk Edit / Templates / .ICS
+              </button>
+            )}
+          </div>
         </div>
+
+        {onOpenSpecialDaysModal && (
+          <button
+            type="button"
+            onClick={onOpenSpecialDaysModal}
+            className="w-full py-1.5 px-2.5 rounded-lg border border-neutral-700 bg-neutral-800 hover:bg-neutral-700 text-xs font-medium text-neutral-200 transition-colors"
+          >
+            Open Full Special Days Manager (Bulk, JSON/CSV, .ICS)
+          </button>
+        )}
 
         {/* List of Added Special Days */}
         {state.customSpecialDays && state.customSpecialDays.length > 0 && (
@@ -312,7 +409,7 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
                     {UI_MONTH_NAMES_EN[sd.month].slice(0, 3)} {sd.day}:
                   </span>
                   <span className="text-neutral-300 truncate text-[11px]">
-                    {sd.title}
+                    {sd.emoji ? `${sd.emoji} ` : ''}{sd.title}
                   </span>
                 </div>
                 <button

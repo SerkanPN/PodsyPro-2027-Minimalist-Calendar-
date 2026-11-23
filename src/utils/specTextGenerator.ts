@@ -1,18 +1,74 @@
-import type { StudioState } from '../types/studio';
+import type { ListingSettings, StudioState } from '../types/studio';
 import {
   CALENDAR_LANGUAGES,
   UI_MONTH_NAMES_EN,
   getDaysInMonth,
   getHolidaysForYear,
 } from './calendarMath';
-import { computePrintDimensions } from './dimensions';
+import { ASPECT_RATIO_PRESETS, computePrintDimensions } from './dimensions';
 import { COLOR_PALETTES } from './palettes';
 
+export const LISTING_SETTINGS_KEY = 'podsypro_listing_settings_v1';
+
+export const DEFAULT_LISTING_SETTINGS: ListingSettings = {
+  shopName: 'musicposter.shop',
+  licenseNote: 'For personal use only. Commercial redistribution or reselling is prohibited.',
+  fileFormats: 'PNG, JPEG, PDF & SVG',
+  dpi: 300,
+};
+
+export function loadListingSettings(): ListingSettings {
+  if (typeof window === 'undefined' || !window.localStorage) {
+    return DEFAULT_LISTING_SETTINGS;
+  }
+  try {
+    const raw = window.localStorage.getItem(LISTING_SETTINGS_KEY);
+    if (!raw) return DEFAULT_LISTING_SETTINGS;
+    const parsed = JSON.parse(raw);
+    return {
+      shopName:
+        typeof parsed.shopName === 'string' && parsed.shopName.trim()
+          ? parsed.shopName
+          : DEFAULT_LISTING_SETTINGS.shopName,
+      licenseNote:
+        typeof parsed.licenseNote === 'string' && parsed.licenseNote.trim()
+          ? parsed.licenseNote
+          : DEFAULT_LISTING_SETTINGS.licenseNote,
+      fileFormats:
+        typeof parsed.fileFormats === 'string' && parsed.fileFormats.trim()
+          ? parsed.fileFormats
+          : DEFAULT_LISTING_SETTINGS.fileFormats,
+      dpi: typeof parsed.dpi === 'number' ? parsed.dpi : 300,
+    };
+  } catch {
+    return DEFAULT_LISTING_SETTINGS;
+  }
+}
+
+export function saveListingSettings(settings: ListingSettings): void {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    window.localStorage.setItem(LISTING_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // ignore storage errors
+  }
+}
+
 /**
- * Generates a clean, comprehensive English plain text specification sheet (.txt)
- * detailing all overall design properties, print dimensions, and a month-by-month breakdown.
+ * Generates the Etsy Listing Description + Technical Design Configuration (.txt).
+ * Includes per-month theme, hex colors, full layer specifications (type, pos, size,
+ * rotation, opacity, blend mode, font) AND the Etsy listing template from Eklenecekler.txt.
  */
-export function generateCalendarSpecText(state: StudioState): string {
+export function generateCalendarSpecText(
+  state: StudioState,
+  overrideSettings?: Partial<ListingSettings>
+): string {
+  const settings: ListingSettings = {
+    ...DEFAULT_LISTING_SETTINGS,
+    ...(state.listingSettings || {}),
+    ...(overrideSettings || {}),
+  };
+
   const activePalette =
     COLOR_PALETTES.find((p) => p.id === state.activePaletteId) || COLOR_PALETTES[0];
   const langInfo =
@@ -21,124 +77,154 @@ export function generateCalendarSpecText(state: StudioState): string {
     state.aspectRatio.w,
     state.aspectRatio.h,
     40,
-    300
-  );
-  const dims150 = computePrintDimensions(
-    state.aspectRatio.w,
-    state.aspectRatio.h,
-    40,
-    150
+    settings.dpi || 300
   );
 
   const holidays = getHolidaysForYear(state.year, state.holidayPreset);
-  const holidayCount = Object.keys(holidays).length;
   const customDaysCount = state.customSpecialDays?.length ?? 0;
 
   const currentLayers = state.months[state.selectedMonth].layers;
   const monthTitleLayer = currentLayers.find((l) => l.kind === 'monthTitle');
-  const yearLabelLayer = currentLayers.find((l) => l.kind === 'yearLabel');
-  const gridLayer = currentLayers.find((l) => l.kind === 'calendarGrid');
+  const primaryFont = monthTitleLayer?.fontFamily || 'Dela Gothic One';
 
-  const lines: string[] = [
+  // Unique hex colors across all 12 months of the active design
+  const hexSet = new Set<string>();
+  state.months.forEach((m) => {
+    hexSet.add(m.theme.bg.toUpperCase());
+    hexSet.add(m.theme.title.toUpperCase());
+    hexSet.add(m.theme.ink.toUpperCase());
+    hexSet.add(m.theme.accent.toUpperCase());
+  });
+  const paletteHexList = Array.from(hexSet).slice(0, 12).join(', ');
+
+  const languageList = CALENDAR_LANGUAGES.map((l) => l.label).join(', ');
+  const sizeLabels = ASPECT_RATIO_PRESETS.slice(0, 6)
+    .map((p) => {
+      const d = computePrintDimensions(p.w, p.h, 40, 300);
+      return `${p.label} (${d.widthIn}"×${d.heightIn}")`;
+    })
+    .join(', ');
+
+  const monthByMonthEtsyLines = state.months.map((m, idx) => {
+    const name = UI_MONTH_NAMES_EN[idx];
+    const themeLabel = `${activePalette.name} — ${name}`;
+    const colors = `BG ${m.theme.bg.toUpperCase()} · Title ${m.theme.title.toUpperCase()} · Ink ${m.theme.ink.toUpperCase()} · Accent ${m.theme.accent.toUpperCase()}`;
+    return `${name} — ${themeLabel} — ${colors}`;
+  });
+
+  const tags = [
+    `${state.year} calendar`,
+    'printable calendar',
+    'wall calendar',
+    'minimalist calendar',
+    'monthly planner',
+    'digital download',
+    `${activePalette.name.toLowerCase()}`,
+    'large print calendar',
+    '40 inch poster',
+    'office wall art',
+    'modern calendar',
+    'instant download',
+    'yearly wall planner',
+  ]
+    .slice(0, 13)
+    .join(', ');
+
+  const etsySection: string[] = [
+    'TITLE:',
+    `${state.year} Printable Wall Calendar | ${activePalette.name} | Minimalist Monthly Planner | Instant Download`,
+    '',
+    'TAGS (13):',
+    tags,
+    '',
+    '✦ WHAT YOU GET ✦',
+    `• 12 monthly pages for ${state.year}`,
+    `• ${CALENDAR_LANGUAGES.length} languages: ${languageList}`,
+    `• ${ASPECT_RATIO_PRESETS.length} print sizes: ${state.aspectRatio.label} (${dims300.widthIn}"×${dims300.heightIn}"), ${sizeLabels}`,
+    `• File formats: ${settings.fileFormats} at ${settings.dpi} DPI`,
+    `• Weeks start on ${state.weekStart === 0 ? 'Sunday' : 'Monday'}`,
+    '• US & worldwide holidays included',
+    `• ${customDaysCount} personal special days added`,
+    '',
+    '✦ DESIGN DETAILS ✦',
+    `Theme: ${activePalette.name} (${activePalette.category}) / Font: ${primaryFont} / Palette: ${paletteHexList}`,
+    '',
+    '✦ MONTH BY MONTH ✦',
+    ...monthByMonthEtsyLines,
+    '',
+    '✦ HOW IT WORKS ✦',
+    '1. Purchase and download your files instantly.',
+    '2. Print at home, at a local print shop, or online.',
+    '3. Trim if needed, hang it up, and enjoy!',
+    '',
+    '✦ PRINTING TIPS ✦',
+    '• Print at 100% / "Actual size" (no scaling).',
+    '• Matte paper, 100–170 gsm, works best.',
+    '• Colors may vary slightly between screens and printers.',
+    '',
+    '✦ PLEASE NOTE ✦',
+    '• This is a digital product. No physical item will be shipped.',
+    '• Mockups are for display only. Frames and props are not included.',
+    `• ${settings.licenseNote}`,
+    '• Due to the nature of digital files, refunds are not available. If you have any issue, message me and I will help.',
+    '',
+    '✦ NEED YOUR OWN DATES? ✦',
+    'Message me with the special days you\'d like added.',
+    `Thank you for supporting ${settings.shopName}! 💛`,
+    '',
+    '',
     '================================================================================',
-    `PODSYPRO ${state.year} CALENDAR MINIMAL - DESIGN & PRINT SPECIFICATION`,
-    'Attribution / Brand Footer: musicposter.shop (Fixed & Non-removable)',
-    `Generated: ${new Date().toISOString().split('T')[0]}`,
+    `TECHNICAL CONFIGURATION & LAYER SPECIFICATION — PODSYPRO ${state.year}`,
     '================================================================================',
+    `Project Name: PodsyPro ${state.year} Calendar Minimal`,
+    `Shop / Studio: ${settings.shopName}`,
+    `Permanent Print Footer: musicposter.shop`,
+    `Generated Date: ${new Date().toISOString().split('T')[0]}`,
+    `Active Language: ${langInfo.label} (${langInfo.nativeName})`,
+    `Aspect Ratio & Dimensions: ${state.aspectRatio.label} -> ${dims300.widthIn}" × ${dims300.heightIn}" (${dims300.widthPx.toLocaleString()} × ${dims300.heightPx.toLocaleString()} px @ ${settings.dpi} DPI)`,
+    `Week Numbers: ${state.showWeekNumbers ? 'Enabled' : 'Disabled'} | Moon Phases: ${currentLayers.find((l) => l.kind === 'calendarGrid')?.showMoons !== false ? 'Enabled' : 'Disabled'}`,
     '',
-    '1. CALENDAR SPECIFICATIONS & GENERAL INFORMATION',
-    '--------------------------------------------------------------------------------',
-    `- Project Name: PodsyPro ${state.year} Calendar Minimal`,
-    `- Year: ${state.year} (True Gregorian calendar calculation across 1900–2500)`,
-    `- Duration: 12 Months Full Yearly Calendar (January – December ${state.year})`,
-    `- Selected Color Palette: ${activePalette.name} (${activePalette.category})`,
-    `- Palette Description: ${activePalette.description}`,
-    `- Aspect Ratio: ${state.aspectRatio.label} (${state.aspectRatio.w}:${state.aspectRatio.h})`,
-    `- Guaranteed Physical Size: ${dims300.widthIn}" × ${dims300.heightIn}" (${dims300.widthCm} × ${dims300.heightCm} cm)`,
-    `- Minimum Shortest Edge: 40.0" guaranteed print baseline`,
-    `- High-Resolution Raster Output: ${dims300.widthPx.toLocaleString()} × ${dims300.heightPx.toLocaleString()} pixels @ 300 DPI`,
-    `- Medium Proof Output: ${dims150.widthPx.toLocaleString()} × ${dims150.heightPx.toLocaleString()} pixels @ 150 DPI`,
-    `- Vector Output: Infinite resolution Scalable Vector Graphics (SVG, 40" viewBox)`,
-    `- Calendar Language: ${langInfo.label} — ${langInfo.nativeName} (${langInfo.script} script)`,
-    `- Week Start Day: ${state.weekStart === 0 ? 'Sunday (US Standard)' : 'Monday (ISO 8601)'}`,
-    `- Weekday Label Format: ${state.weekdayFormat.toUpperCase()} (${state.weekdayFormat === 'short' ? '3-Letter' : state.weekdayFormat === 'letter' ? '1-Letter' : 'Full Name'})`,
-    `- Public Holiday Preset: ${state.holidayPreset === 'us' ? 'US Federal Holidays' : 'No Automatic Public Holidays (Custom Only)'}`,
-    `- Total Pre-set Holidays: ${holidayCount} holidays throughout ${state.year}`,
-    `- Total Custom Special Days: ${customDaysCount} user-added custom events/anniversaries`,
-    `- Moon Phase Icons: ${gridLayer?.showMoons !== false ? 'Enabled (Astronomical New, First Qtr, Full, Third Qtr)' : 'Disabled'}`,
-    `- Interactive Mockup Suite: 20 High-Resolution Ready Mockups (2000×2500 px)`,
-    '',
-    '2. TYPOGRAPHY & SYSTEMIC DESIGN SYSTEM',
-    '--------------------------------------------------------------------------------',
-    `- Primary Month Title Font: ${monthTitleLayer?.fontFamily || 'Dela Gothic One'} (Weight: ${monthTitleLayer?.fontWeight || 400})`,
-    `- Year Label Font: ${yearLabelLayer?.fontFamily || 'Chakra Petch'} (Weight: ${yearLabelLayer?.fontWeight || 700})`,
-    `- Calendar Grid Font: ${gridLayer?.fontFamily || 'Chakra Petch'} (Weight: ${gridLayer?.fontWeight || 700})`,
-    `- Active Month Title Format: ${state.titleFormat === 'short' ? 'Short (e.g. JAN)' : 'Full (e.g. JANUARY)'}`,
-    `- Custom Color Swatches Added: ${state.customSwatches?.length || 0} custom color swatches`,
-    `- Alignment & Snapping: Magnetic Smart Alignment Guides enabled`,
-    `- Transform Operations Supported: Center on Canvas, Flip Horizontally, Flip Vertically, Group Transform`,
-    '',
-    '3. MONTH-BY-MONTH SPECIFICATIONS (12 MONTHS BREAKDOWN)',
-    '--------------------------------------------------------------------------------',
   ];
 
+  // Detailed Month-by-Month technical configuration + layer properties
   for (let m = 0; m < 12; m++) {
     const monthName = UI_MONTH_NAMES_EN[m];
-    const monthData = state.months[m];
-    const theme = monthData.theme;
-    const daysInMonth = getDaysInMonth(state.year, m);
+    const md = state.months[m];
+    const daysCount = getDaysInMonth(state.year, m);
 
-    // Collect special days for this month
-    const monthHolidays: string[] = [];
-    for (let d = 1; d <= daysInMonth; d++) {
-      const key = `${m}-${d}`;
-      if (holidays[key]) {
-        monthHolidays.push(`Day ${d}: ${holidays[key]} (Federal Holiday)`);
-      }
-      const noteKey = `${state.year}-${m}-${d}`;
-      if (state.dayNotes[noteKey]) {
-        monthHolidays.push(`Day ${d}: ${state.dayNotes[noteKey]} (Day Note)`);
-      }
+    const specialDayItems: string[] = [];
+    for (let d = 1; d <= daysCount; d++) {
+      const h = holidays[`${m}-${d}`];
+      if (h) specialDayItems.push(`Day ${d}: ${h}`);
+      const note = state.dayNotes[`${state.year}-${m}-${d}`];
+      if (note) specialDayItems.push(`Day ${d}: ${note} (Note)`);
     }
+    state.customSpecialDays
+      ?.filter((sd) => sd.month === m)
+      .forEach((sd) => {
+        specialDayItems.push(
+          `Day ${sd.day}: ${sd.emoji ? sd.emoji + ' ' : ''}${sd.title} (${sd.isAnnual !== false ? 'Annual' : state.year})`
+        );
+      });
 
-    if (state.customSpecialDays) {
-      state.customSpecialDays
-        .filter((sd) => sd.month === m)
-        .forEach((sd) => {
-          monthHolidays.push(`Day ${sd.day}: ${sd.title} (Custom Special Day)`);
-        });
-    }
-
-    lines.push(`--- ${monthName.toUpperCase()} ${state.year} ---`);
-    lines.push(`- Month Index: ${m + 1} of 12`);
-    lines.push(`- Total Planning Area: ${daysInMonth} daily planning calendar cells`);
-    lines.push(`- Background Color: ${theme.bg}`);
-    lines.push(`- Month Title Color: ${theme.title}`);
-    lines.push(`- Line, Ink & Text Color: ${theme.ink}`);
-    lines.push(`- Accent Highlight Color: ${theme.accent}`);
-    if (monthData.background.imageUrl) {
-      lines.push(
-        `- Background Image: Applied (Fit: ${monthData.background.imageFit}, Opacity: ${Math.round(monthData.background.imageOpacity * 100)}%, Blur: ${monthData.background.imageBlur}px)`
+    etsySection.push(`--- ${monthName.toUpperCase()} ${state.year} (${daysCount} Days) ---`);
+    etsySection.push(
+      `Theme: ${activePalette.name} | BG: ${md.theme.bg} | Title: ${md.theme.title} | Ink: ${md.theme.ink} | Accent: ${md.theme.accent}`
+    );
+    etsySection.push(
+      `Background: Color=${md.background.color}${md.background.imageUrl ? `, CustomImage(fit=${md.background.imageFit}, opacity=${Math.round(md.background.imageOpacity * 100)}%, blur=${md.background.imageBlur}px)` : ', Solid'}`
+    );
+    etsySection.push(`Special Days (${specialDayItems.length}): ${specialDayItems.length > 0 ? specialDayItems.join(' | ') : 'None'}`);
+    etsySection.push(`Layers (${md.layers.length}):`);
+    for (const layer of md.layers) {
+      etsySection.push(
+        `  • [${layer.kind}] "${layer.name}" | pos=(${layer.x.toFixed(1)}%, ${layer.y.toFixed(1)}%) | size=(${layer.width.toFixed(1)}% × ${layer.height.toFixed(1)}%) | rot=${layer.rotation}° | opacity=${Math.round(layer.opacity * 100)}% | blend=${layer.blendMode} | font="${layer.fontFamily}" (${layer.fontWeight})${layer.shadowEnabled ? ' | shadow=on' : ''}${layer.visible ? '' : ' | HIDDEN'}`
       );
-    } else {
-      lines.push('- Background Image: None (Clean Solid Color Background)');
     }
-    lines.push(`- Total Special Days & Holidays for ${monthName}: ${monthHolidays.length}`);
-    if (monthHolidays.length > 0) {
-      monthHolidays.forEach((h) => lines.push(`  * ${h}`));
-    } else {
-      lines.push('  * No specific holidays listed for this month');
-    }
-    lines.push(`- Layer Count: ${monthData.layers.length} active canvas layers`);
-    lines.push('');
+    etsySection.push('');
   }
 
-  lines.push('================================================================================');
-  lines.push('END OF SPECIFICATION FILE - PODSYPRO 2027 CALENDAR MINIMAL');
-  lines.push('Watermark & Publisher Attribution: musicposter.shop');
-  lines.push('================================================================================');
-
-  return lines.join('\n');
+  return etsySection.join('\n');
 }
 
 /**

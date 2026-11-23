@@ -1,6 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Check, Pipette, Plus, RotateCcw, Upload, X } from 'lucide-react';
+import { Check, Pipette, Plus, RotateCcw, Sparkles, Upload, X } from 'lucide-react';
 import type { ColorPalettePreset, MonthTheme, PaletteCategory } from '../types/studio';
+import { extractPaletteFromImageData } from '../utils/paletteExtractor';
 import { COLOR_PALETTES } from '../utils/palettes';
 
 interface PalettesAndColorsPanelProps {
@@ -50,6 +51,10 @@ export const PalettesAndColorsPanel: React.FC<PalettesAndColorsPanelProps> = ({
   const [armedField, setArmedField] = useState<ThemeColorField>('bg');
   const [newSwatchHex, setNewSwatchHex] = useState('#e11d48');
   const [refImgLoaded, setRefImgLoaded] = useState(false);
+  const [extractedResult, setExtractedResult] = useState<{
+    theme: MonthTheme;
+    swatches: string[];
+  } | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
@@ -90,7 +95,11 @@ export const PalettesAndColorsPanel: React.FC<PalettesAndColorsPanelProps> = ({
       cv.width = Math.max(1, Math.round(img.naturalWidth * scale));
       cv.height = Math.max(1, Math.round(img.naturalHeight * scale));
       const ctx = cv.getContext('2d', { willReadFrequently: true });
-      ctx?.drawImage(img, 0, 0, cv.width, cv.height);
+      if (ctx) {
+        ctx.drawImage(img, 0, 0, cv.width, cv.height);
+        const imgData = ctx.getImageData(0, 0, cv.width, cv.height);
+        setExtractedResult(extractPaletteFromImageData(imgData.data));
+      }
       setRefImgLoaded(true);
       URL.revokeObjectURL(url);
     };
@@ -252,19 +261,20 @@ export const PalettesAndColorsPanel: React.FC<PalettesAndColorsPanelProps> = ({
         )}
       </section>
 
-      {/* Reference Image Eyedropper */}
-      <section className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
+      {/* Reference Image Eyedropper & Palette Extractor */}
+      <section className="pt-3 border-t border-neutral-800 space-y-2">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
-            Image Color Eyedropper
+          <span className="text-xs font-semibold text-neutral-200 flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5 text-blue-400" />
+            Photo Color Extractor
           </span>
           <button
             type="button"
             onClick={() => fileInputRef.current?.click()}
-            className="flex items-center gap-1 text-[11px] font-medium text-blue-600 dark:text-blue-400 hover:underline"
+            className="flex items-center gap-1 text-[11px] font-medium text-blue-400 hover:underline"
           >
             <Upload className="w-3 h-3" />
-            Upload Image
+            Upload Photo
           </button>
           <input
             ref={fileInputRef}
@@ -275,15 +285,38 @@ export const PalettesAndColorsPanel: React.FC<PalettesAndColorsPanelProps> = ({
           />
         </div>
         {refImgLoaded ? (
-          <div className="space-y-1">
-            <p className="text-[11px] text-neutral-500">
-              Click any pixel to apply it to {COLOR_FIELDS.find((f) => f.key === armedField)?.label}.
+          <div className="space-y-2">
+            <p className="text-[11px] text-neutral-400">
+              Click any pixel to apply it to {COLOR_FIELDS.find((f) => f.key === armedField)?.label}, or apply the extracted palette:
             </p>
             <canvas
               ref={canvasRef}
               onPointerDown={handleCanvasSample}
-              className="w-full rounded-lg border border-neutral-200 dark:border-neutral-700 cursor-crosshair"
+              className="w-full rounded-lg border border-neutral-700 cursor-crosshair"
             />
+            {extractedResult && (
+              <div className="p-2 rounded-lg border border-neutral-700 bg-neutral-900 space-y-2">
+                <div className="flex items-center gap-1">
+                  {extractedResult.swatches.map((hex, i) => (
+                    <button
+                      key={`${hex}-${i}`}
+                      type="button"
+                      title={`Click to set ${COLOR_FIELDS.find((f) => f.key === armedField)?.label} to ${hex}`}
+                      onClick={() => onUpdateMonthTheme({ [armedField]: hex })}
+                      className="flex-1 h-5 rounded border border-white/10 hover:scale-105 transition-transform"
+                      style={{ backgroundColor: hex }}
+                    />
+                  ))}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onUpdateMonthTheme(extractedResult.theme)}
+                  className="w-full py-1.5 rounded-md bg-blue-600 hover:bg-blue-500 text-[11px] font-semibold text-white transition-colors"
+                >
+                  Apply Suggested Photo Theme
+                </button>
+              </div>
+            )}
           </div>
         ) : (
           <canvas ref={canvasRef} className="hidden" />

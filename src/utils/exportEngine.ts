@@ -13,6 +13,7 @@ import {
   getDaysInMonth,
   getFirstColumnOffset,
   getHolidaysForYear,
+  getISOWeekNumber,
   getMoonPhaseAt,
   getOffsetMonthYear,
   getWeekdayLabels,
@@ -22,6 +23,39 @@ import { buildGoogleFontsUrl, ensureFontLoaded, getFontCssStack, STUDIO_FONTS } 
 import { BRAND_FOOTER_TEXT } from './layoutEngine';
 import { encodeStripedPng } from './pngEncoder';
 import { getStickerById, stickerToDataUri } from './stickers';
+
+export interface ExportPrintOptions {
+  includeBleed?: boolean;
+  includeCropMarks?: boolean;
+}
+
+function hexToRgba(hex: string, alpha: number): string {
+  const clean = (hex || '#000000').replace('#', '');
+  const full =
+    clean.length === 3
+      ? clean
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : clean.padEnd(6, '0').slice(0, 6);
+  const r = parseInt(full.slice(0, 2), 16) || 0;
+  const g = parseInt(full.slice(2, 4), 16) || 0;
+  const b = parseInt(full.slice(4, 6), 16) || 0;
+  return `rgba(${r}, ${g}, ${b}, ${Math.max(0, Math.min(1, alpha))})`;
+}
+
+function applyCanvasLayerShadow(
+  ctx: CanvasRenderingContext2D,
+  layer: CanvasLayer,
+  shortest: number
+) {
+  if (!layer.shadowEnabled) return;
+  const scale = shortest / 1000;
+  ctx.shadowColor = hexToRgba(layer.shadowColor || '#000000', layer.shadowOpacity ?? 0.35);
+  ctx.shadowBlur = (layer.shadowBlur ?? 12) * scale;
+  ctx.shadowOffsetX = (layer.shadowOffsetX ?? 0) * scale;
+  ctx.shadowOffsetY = (layer.shadowOffsetY ?? 4) * scale;
+}
 
 function escapeXml(str: string): string {
   return str
@@ -142,7 +176,8 @@ function drawCalendarTile(
   tileY: number,
   tileW: number,
   tileH: number,
-  images: Map<string, HTMLImageElement>
+  images: Map<string, HTMLImageElement>,
+  printOptions?: ExportPrintOptions
 ): void {
   const monthData = state.months[monthIndex];
   const { widthPx: W, heightPx: H } = dims;
@@ -240,6 +275,7 @@ function drawCalendarTile(
       layer.blendMode === 'normal'
         ? 'source-over'
         : (layer.blendMode as GlobalCompositeOperation);
+    applyCanvasLayerShadow(ctx, layer, shortest);
 
     if (layer.rotation !== 0 || layer.flipX || layer.flipY) {
       const cx = lx + lw / 2;
@@ -405,6 +441,22 @@ function drawCalendarTile(
         const dayStr = String(d);
         ctx.fillText(dayStr, cx + pad, cy + pad);
 
+        const customDay = state.customSpecialDays?.find(
+          (sd) => sd.month === monthIndex && sd.day === d
+        );
+
+        // ISO Week Number on first column of each row
+        if (state.showWeekNumbers && col === 0) {
+          const wk = getISOWeekNumber(state.year, monthIndex, d);
+          ctx.save();
+          ctx.globalAlpha *= 0.5;
+          ctx.font = `600 ${Math.max(8, dayFontSize * 0.52)}px 'JetBrains Mono', monospace`;
+          ctx.textAlign = 'right';
+          ctx.textBaseline = 'top';
+          ctx.fillText(`W${wk}`, cx + colW - pad, cy + pad);
+          ctx.restore();
+        }
+
         // Moon phase icon
         if (layer.showMoons !== false) {
           const moon = getMoonPhaseAt(state.year, monthIndex, d);
@@ -449,14 +501,23 @@ function drawCalendarTile(
           }
         }
 
-        // Day note / holiday
+        // Day note / holiday / custom special day
         const noteKey = `${state.year}-${monthIndex}-${d}`;
         const rawNote =
           state.dayNotes[noteKey] !== undefined
             ? state.dayNotes[noteKey]
             : holidays[`${monthIndex}-${d}`] ?? '';
-        const note = applyTextTransform(rawNote, layer.textTransform);
+        const effectiveNote = rawNote
+          ? rawNote
+          : customDay
+          ? `${customDay.emoji ? customDay.emoji + ' ' : ''}${customDay.title}`
+          : '';
+        const note = applyTextTransform(effectiveNote, layer.textTransform);
         if (note) {
+          ctx.save();
+          if (customDay && !rawNote && customDay.color) {
+            ctx.fillStyle = customDay.color;
+          }
           ctx.font = `600 ${noteFontSize}px ${fontStack}`;
           const lines = wrapTextLines(ctx, note, colW - pad * 2);
           const lineH = noteFontSize * 1.22;
@@ -466,6 +527,7 @@ function drawCalendarTile(
             if (lyLine + lineH > cy + rowH - pad * 0.5) break;
             ctx.fillText(lines[li], cx + pad, lyLine);
           }
+          ctx.restore();
         }
       }
     } else if (layer.kind === 'text') {
@@ -613,6 +675,41 @@ function drawCalendarTile(
   ctx.fillText(BRAND_FOOTER_TEXT, W / 2, H * 0.976);
   ctx.restore();
 
+  // Optional Print Bleed & Crop Marks
+  const useBleed = printOptions?.includeBleed ?? state.showBleed;
+  const useCrop = printOptions?.includeCropMarks ?? state.showCropMarks;
+  const trimMarginX = W * 0.015;
+  const trimMarginY = H * 0.015;
+  if (useBleed) {
+    ctx.save();
+    ctx.strokeStyle = 'rgba(236, 72, 153, 0.55)';
+    ctx.lineWidth = Math.max(2, shortest * 0.0012);
+    ctx.setLineDash([shortest * 0.008, shortest * 0.006]);
+    ctx.strokeRect(trimMarginX, trimMarginY, W - trimMarginX * 2, H - trimMarginY * 2);
+    ctx.restore();
+  }
+  if (useCrop) {
+    ctx.save();
+    ctx.strokeStyle = monthData.theme.ink || '#111111';
+    ctx.globalAlpha = 0.7;
+    ctx.lineWidth = Math.max(2, shortest * 0.0015);
+    const tick = shortest * 0.012;
+    const corners: [number, number, number, number][] = [
+      [trimMarginX, trimMarginY, -1, -1],
+      [W - trimMarginX, trimMarginY, 1, -1],
+      [trimMarginX, H - trimMarginY, -1, 1],
+      [W - trimMarginX, H - trimMarginY, 1, 1],
+    ];
+    for (const [cx, cy, sx, sy] of corners) {
+      ctx.beginPath();
+      ctx.moveTo(cx, cy + sy * tick);
+      ctx.lineTo(cx, cy);
+      ctx.lineTo(cx + sx * tick, cy);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   ctx.restore();
 }
 
@@ -622,7 +719,8 @@ function drawCalendarTile(
 export async function generateMonthSvg(
   state: StudioState,
   monthIndex: number,
-  dpi: number = 300
+  dpi: number = 300,
+  printOptions?: ExportPrintOptions
 ): Promise<string> {
   const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
   const monthData = state.months[monthIndex];
@@ -729,9 +827,27 @@ export async function generateMonthSvg(
       const sy = layer.flipY ? -1 : 1;
       transforms.push(`translate(${cx} ${cy}) scale(${sx} ${sy}) translate(-${cx} -${cy})`);
     }
+    let filterAttr = '';
+    if (layer.shadowEnabled) {
+      const fid = `shadow-${escapeXml(layer.id)}`;
+      const scale = shortest / 1000;
+      const dx = ((layer.shadowOffsetX ?? 0) * scale).toFixed(1);
+      const dy = ((layer.shadowOffsetY ?? 4) * scale).toFixed(1);
+      const blur = (((layer.shadowBlur ?? 12) * scale) / 2).toFixed(1);
+      const col = layer.shadowColor || '#000000';
+      const op = layer.shadowOpacity ?? 0.35;
+      defs.push(
+        `<filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="${dx}" dy="${dy}" stdDeviation="${blur}" flood-color="${escapeXml(
+          col
+        )}" flood-opacity="${op}" /></filter>`
+      );
+      filterAttr = `filter="url(#${fid})"`;
+    }
+
     const groupAttrs = [
       `opacity="${layer.opacity}"`,
       layer.blendMode !== 'normal' ? `style="mix-blend-mode:${layer.blendMode}"` : '',
+      filterAttr,
       transforms.length > 0 ? `transform="${transforms.join(' ')}"` : '',
     ]
       .filter(Boolean)
@@ -985,13 +1101,40 @@ export async function generateMonthSvg(
           }
         }
 
+        const customDay = state.customSpecialDays?.find(
+          (sd) => sd.month === monthIndex && sd.day === d
+        );
+
+        if (state.showWeekNumbers && col === 0) {
+          const wk = getISOWeekNumber(state.year, monthIndex, d);
+          inner.push(
+            `<text x="${(cx + colW - pad).toFixed(1)}" y="${(
+              cy +
+              pad +
+              dayFontSize * 0.55
+            ).toFixed(1)}" font-family="'JetBrains Mono', monospace" font-size="${Math.max(
+              8,
+              dayFontSize * 0.52
+            ).toFixed(1)}" font-weight="600" opacity="0.5" fill="${escapeXml(
+              layer.color
+            )}" text-anchor="end">W${wk}</text>`
+          );
+        }
+
         const noteKey = `${state.year}-${monthIndex}-${d}`;
         const rawNote =
           state.dayNotes[noteKey] !== undefined
             ? state.dayNotes[noteKey]
             : holidays[`${monthIndex}-${d}`] ?? '';
-        const note = applyTextTransform(rawNote, layer.textTransform);
+        const effectiveNote = rawNote
+          ? rawNote
+          : customDay
+          ? `${customDay.emoji ? customDay.emoji + ' ' : ''}${customDay.title}`
+          : '';
+        const note = applyTextTransform(effectiveNote, layer.textTransform);
         if (note) {
+          const noteColor =
+            customDay && !rawNote && customDay.color ? customDay.color : layer.color;
           mctx.font = `600 ${noteFontSize}px ${fontStack}`;
           const lines = wrapTextLines(mctx, note, colW - pad * 2);
           const lineH = noteFontSize * 1.22;
@@ -1006,7 +1149,7 @@ export async function generateMonthSvg(
                 fontStack
               )}" font-size="${noteFontSize.toFixed(
                 1
-              )}" font-weight="600" fill="${escapeXml(layer.color)}">${escapeXml(
+              )}" font-weight="600" fill="${escapeXml(noteColor)}">${escapeXml(
                 lines[li]
               )}</text>`
             );
@@ -1157,6 +1300,46 @@ export async function generateMonthSvg(
     )}" opacity="0.72" text-anchor="middle">${escapeXml(BRAND_FOOTER_TEXT)}</text>`
   );
 
+  const useBleed = printOptions?.includeBleed ?? state.showBleed;
+  const useCrop = printOptions?.includeCropMarks ?? state.showCropMarks;
+  const trimMarginX = W * 0.015;
+  const trimMarginY = H * 0.015;
+  if (useBleed) {
+    elements.push(
+      `<rect x="${trimMarginX.toFixed(1)}" y="${trimMarginY.toFixed(1)}" width="${(
+        W -
+        trimMarginX * 2
+      ).toFixed(1)}" height="${(H - trimMarginY * 2).toFixed(
+        1
+      )}" fill="none" stroke="#ec4899" stroke-opacity="0.55" stroke-width="${Math.max(
+        2,
+        shortest * 0.0012
+      ).toFixed(1)}" stroke-dasharray="${(shortest * 0.008).toFixed(1)} ${(
+        shortest * 0.006
+      ).toFixed(1)}" />`
+    );
+  }
+  if (useCrop) {
+    const tick = shortest * 0.012;
+    const sw = Math.max(2, shortest * 0.0015).toFixed(1);
+    const col = escapeXml(monthData.theme.ink || '#111111');
+    const corners: [number, number, number, number][] = [
+      [trimMarginX, trimMarginY, -1, -1],
+      [W - trimMarginX, trimMarginY, 1, -1],
+      [trimMarginX, H - trimMarginY, -1, 1],
+      [W - trimMarginX, H - trimMarginY, 1, 1],
+    ];
+    for (const [cx, cy, sx, sy] of corners) {
+      elements.push(
+        `<polyline points="${cx.toFixed(1)},${(cy + sy * tick).toFixed(1)} ${cx.toFixed(
+          1
+        )},${cy.toFixed(1)} ${(cx + sx * tick).toFixed(
+          1
+        )},${cy.toFixed(1)}" fill="none" stroke="${col}" stroke-opacity="0.7" stroke-width="${sw}" />`
+      );
+    }
+  }
+
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="${widthIn}in" height="${heightIn}in" viewBox="0 0 ${W} ${H}">
   <defs>${defs.join('\n  ')}</defs>
@@ -1172,7 +1355,8 @@ export async function exportMonthPng(
   state: StudioState,
   monthIndex: number,
   dpi: number = 300,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  printOptions?: ExportPrintOptions
 ): Promise<Blob> {
   const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
   const monthData = state.months[monthIndex];
@@ -1199,7 +1383,7 @@ export async function exportMonthPng(
           tileCanvas.width = W;
           tileCanvas.height = rows;
         }
-        drawCalendarTile(ctx, state, monthIndex, dims, 0, yStart, W, rows, images);
+        drawCalendarTile(ctx, state, monthIndex, dims, 0, yStart, W, rows, images, printOptions);
         const imgData = ctx.getImageData(0, 0, W, rows);
         return new Uint8Array(
           imgData.data.buffer,
@@ -1216,7 +1400,7 @@ export async function exportMonthPng(
           tileCanvas.width = tw;
           tileCanvas.height = rows;
         }
-        drawCalendarTile(ctx, state, monthIndex, dims, xStart, yStart, tw, rows, images);
+        drawCalendarTile(ctx, state, monthIndex, dims, xStart, yStart, tw, rows, images, printOptions);
         const imgData = ctx.getImageData(0, 0, tw, rows).data;
         for (let r = 0; r < rows; r++) {
           const srcOffset = r * tw * 4;
@@ -1231,14 +1415,65 @@ export async function exportMonthPng(
 }
 
 /**
- * Exports 1 month or all 12 months into an exact physical-inch PDF (shortest side 40")
+ * Exports a single month as high-quality JPEG at exact target DPI (respecting Chromium canvas bounds).
+ */
+export async function exportMonthJpeg(
+  state: StudioState,
+  monthIndex: number,
+  dpi: number = 300,
+  quality: number = 0.92,
+  onProgress?: (pct: number) => void,
+  printOptions?: ExportPrintOptions
+): Promise<Blob> {
+  const rawDims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
+  const monthData = state.months[monthIndex];
+  const images = await preloadMonthFontsAndImages(monthData);
+
+  const MAX_CANVAS_DIM = 16000;
+  const maxDim = Math.max(rawDims.widthPx, rawDims.heightPx);
+  const scale = maxDim > MAX_CANVAS_DIM ? MAX_CANVAS_DIM / maxDim : 1;
+  const dims: PrintDimensions =
+    scale < 1
+      ? {
+          ...rawDims,
+          widthPx: Math.round(rawDims.widthPx * scale),
+          heightPx: Math.round(rawDims.heightPx * scale),
+        }
+      : rawDims;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = dims.widthPx;
+  canvas.height = dims.heightPx;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Could not create JPEG canvas context');
+
+  if (onProgress) onProgress(30);
+  drawCalendarTile(ctx, state, monthIndex, dims, 0, 0, dims.widthPx, dims.heightPx, images, printOptions);
+  if (onProgress) onProgress(75);
+
+  return new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (blob) => {
+        if (onProgress) onProgress(100);
+        if (blob) resolve(blob);
+        else reject(new Error('JPEG encoding failed'));
+      },
+      'image/jpeg',
+      quality
+    );
+  });
+}
+
+/**
+ * Exports 1 month or selected months into an exact physical-inch PDF (shortest side 40")
  * rendered at the requested DPI (default 300 DPI) via tiled JPEG strips for fast, crisp output.
  */
 export async function exportCalendarPdf(
   state: StudioState,
   monthIndices: number[],
   dpi: number = 300,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  printOptions?: ExportPrintOptions
 ): Promise<Blob> {
   const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
   const { widthIn, heightIn, widthPx: W, heightPx: H } = dims;
@@ -1280,7 +1515,7 @@ export async function exportCalendarPdf(
 
         tileCanvas.width = tw;
         tileCanvas.height = rows;
-        drawCalendarTile(ctx, state, monthIndex, dims, xStart, yStart, tw, rows, images);
+        drawCalendarTile(ctx, state, monthIndex, dims, xStart, yStart, tw, rows, images, printOptions);
         const dataUrl = tileCanvas.toDataURL('image/jpeg', 0.94);
         doc.addImage(dataUrl, 'JPEG', xIn, yIn, wIn, hIn, undefined, 'FAST');
       }
@@ -1298,26 +1533,32 @@ export async function exportCalendarPdf(
 }
 
 /**
- * Bundles multiple SVG or PNG files (e.g. all 12 months) into a single ZIP download.
+ * Bundles multiple SVG, PNG, or JPEG files (selected months or all 12) into a single ZIP download.
  */
 export async function exportAllMonthsZip(
   state: StudioState,
-  format: 'svg' | 'png',
+  format: 'svg' | 'png' | 'jpeg',
   dpi: number = 300,
-  onProgress?: (pct: number) => void
+  onProgress?: (pct: number) => void,
+  monthIndices: number[] = Array.from({ length: 12 }, (_, i) => i),
+  printOptions?: ExportPrintOptions
 ): Promise<Blob> {
   const zip = new JSZip();
-  for (let m = 0; m < 12; m++) {
+  const total = Math.max(1, monthIndices.length);
+  for (let i = 0; i < monthIndices.length; i++) {
+    const m = monthIndices[i];
     const slug = `${String(m + 1).padStart(2, '0')}-${UI_MONTH_NAMES_EN[m].toLowerCase()}`;
     if (format === 'svg') {
-      const svg = await generateMonthSvg(state, m, dpi);
+      const svg = await generateMonthSvg(state, m, dpi, printOptions);
       zip.file(`podsypro-${state.year}-${slug}.svg`, svg);
-      if (onProgress) onProgress(Math.round(((m + 1) / 12) * 90));
+    } else if (format === 'jpeg') {
+      const jpgBlob = await exportMonthJpeg(state, m, dpi, 0.92, undefined, printOptions);
+      zip.file(`podsypro-${state.year}-${slug}-${dpi}dpi.jpg`, jpgBlob);
     } else {
-      const pngBlob = await exportMonthPng(state, m, dpi);
+      const pngBlob = await exportMonthPng(state, m, dpi, undefined, printOptions);
       zip.file(`podsypro-${state.year}-${slug}-${dpi}dpi.png`, pngBlob);
-      if (onProgress) onProgress(Math.round(((m + 1) / 12) * 90));
     }
+    if (onProgress) onProgress(Math.round(((i + 1) / total) * 90));
   }
   const blob = await zip.generateAsync({ type: 'blob' });
   if (onProgress) onProgress(100);
