@@ -38,19 +38,20 @@
     .mono { font-family: 'JetBrains Mono', monospace; font-variant-numeric: tabular-nums; }
     .app-shell { display: flex; flex-direction: column; height: 100vh; width: 100vw; overflow: hidden; }
     header.topbar {
-      height: 50px; flex-shrink: 0; padding: 0 16px;
+      height: 48px; flex-shrink: 0; padding: 0 12px;
       background: var(--bg-panel); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 16px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
     }
-    .brand { font-size: 14px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; }
-    nav.topnav { display: flex; align-items: center; gap: 20px; }
+    .brand { font-size: 13px; font-weight: 700; letter-spacing: -0.02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+    nav.topnav { display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
     .nav-btn {
       background: none; border: none; border-bottom: 2px solid transparent;
-      padding: 14px 2px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer;
+      padding: 13px 2px; font-size: 12px; font-weight: 500; color: var(--muted); cursor: pointer; white-space: nowrap;
     }
     .nav-btn.active { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
-    .spec-meta { color: var(--muted); font-size: 12px; white-space: nowrap; }
-    .top-actions { display: flex; align-items: center; gap: 8px; }
+    .spec-meta { color: var(--muted); font-size: 11px; white-space: nowrap; }
+    @media (max-width: 1179px) { .spec-meta { display: none; } }
+    .top-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
     .btn {
       display: inline-flex; align-items: center; justify-content: center; gap: 6px;
       padding: 6px 12px; border-radius: 8px; border: 1px solid var(--border);
@@ -187,13 +188,6 @@
       background: transparent; cursor: pointer; display: flex; flex-direction: column; gap: 2px;
     }
     .font-item:hover, .font-item.active { background: var(--accent-soft); }
-    .floating-bar {
-      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%);
-      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 10px;
-      padding: 6px 10px; display: none; align-items: center; gap: 6px; z-index: 45;
-      box-shadow: 0 12px 32px rgba(0,0,0,0.35);
-    }
-    .floating-bar.visible { display: flex; }
     .divider-v { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
     .chip-wrap { display: flex; flex-wrap: wrap; gap: 4px; }
     .chip {
@@ -201,13 +195,7 @@
       color: var(--muted); font-size: 11px; cursor: pointer;
     }
     .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
-    .quick-actions-float {
-      position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%);
-      background: rgba(17, 17, 20, 0.94); border: 1px solid var(--border); border-radius: 10px;
-      padding: 5px 8px; display: none; align-items: center; gap: 4px; z-index: 46;
-      box-shadow: 0 12px 30px rgba(0,0,0,0.45); backdrop-filter: blur(8px);
-    }
-    .quick-actions-float.visible { display: flex; }
+    .arrange-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
     @media (max-width: 1023px) {
       .workspace { flex-direction: column; }
       aside.left-sidebar, aside.right-sidebar { width: 100%; max-height: 36vh; border: none; border-top: 1px solid var(--border); }
@@ -265,24 +253,9 @@
         </div>
 
         <div class="tool-group">
-          <div class="pill-switch">
-            <button type="button" id="align-target-canvas" class="active">Canvas</button>
-            <button type="button" id="align-target-selection">Selection</button>
-          </div>
-          <button type="button" class="btn btn-xs" data-align="left" title="Align Left">L</button>
-          <button type="button" class="btn btn-xs" data-align="centerX" title="Center Horizontally">CX</button>
-          <button type="button" class="btn btn-xs" data-align="right" title="Align Right">R</button>
-          <button type="button" class="btn btn-xs" data-align="top" title="Align Top">T</button>
-          <button type="button" class="btn btn-xs" data-align="centerY" title="Center Vertically">CY</button>
-          <button type="button" class="btn btn-xs" data-align="bottom" title="Align Bottom">B</button>
-          <button type="button" class="btn btn-xs" id="btn-dist-h" title="Distribute Horizontally">DH</button>
-          <button type="button" class="btn btn-xs" id="btn-dist-v" title="Distribute Vertically">DV</button>
-        </div>
-
-        <div class="tool-group">
           <button type="button" id="btn-grid-toggle" class="btn btn-xs" title="Toggle Calendar Grid (G)">Grid</button>
-          <button type="button" id="btn-lock-toggle" class="btn btn-xs" title="Lock / Unlock Selected (L)">Lock</button>
           <button type="button" id="btn-snap" class="btn btn-xs" title="Toggle Magnetic Snap Guides">Snap</button>
+          <div class="divider-v"></div>
           <button type="button" id="btn-zoom-out" class="btn btn-xs">-</button>
           <button type="button" id="btn-zoom-fit" class="btn btn-xs mono">Fit</button>
           <button type="button" id="btn-zoom-in" class="btn btn-xs">+</button>
@@ -291,11 +264,6 @@
 
       <div class="canvas-viewport" id="canvas-viewport">
         <div class="canvas-sheet" id="canvas-sheet"></div>
-        <div id="quick-actions-float" class="quick-actions-float no-print">
-          <button type="button" id="qa-center" class="btn btn-xs" title="Center on Canvas">Center</button>
-          <button type="button" id="qa-flip-h" class="btn btn-xs" title="Flip Horizontally">Flip H</button>
-          <button type="button" id="qa-flip-v" class="btn btn-xs" title="Flip Vertically">Flip V</button>
-        </div>
       </div>
     </main>
 
@@ -308,9 +276,6 @@
   <!-- 12-Month Overview -->
   <div id="overview-workspace" class="overview-grid" style="display:none;"></div>
 </div>
-
-<!-- Floating Selection Action Bar -->
-<div id="floating-bar" class="floating-bar no-print"></div>
 
 <!-- Searchable Font Picker Popover -->
 <div id="font-popover" class="font-popover">
@@ -338,11 +303,12 @@
           <canvas id="export-preview-cv" style="max-width:100%;max-height:170px;border-radius:4px;box-shadow:0 4px 14px rgba(0,0,0,0.4);"></canvas>
         </div>
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <div class="field-grid" style="grid-template-columns:repeat(4,1fr);">
+          <div class="field-grid" style="grid-template-columns:repeat(5,1fr);">
             <button type="button" class="btn export-fmt active" data-fmt="png">PNG</button>
             <button type="button" class="btn export-fmt" data-fmt="jpeg">JPEG</button>
             <button type="button" class="btn export-fmt" data-fmt="pdf">PDF</button>
             <button type="button" class="btn export-fmt" data-fmt="svg">SVG</button>
+            <button type="button" class="btn export-fmt" data-fmt="html">HTML</button>
           </div>
           <div class="field-grid">
             <div>
@@ -562,37 +528,103 @@
     { id:'minimal-sand', name:'Warm Sand Editorial', category:'Editorial & Minimal', desc:'Gallery stone background with espresso typography.', months: repeatT({bg:'#F4EFEA',title:'#3E2F26',ink:'#4A3B32',accent:'#9C7A5C'}) },
   ];
 
-  const FONT_CATS = ['All','Display & Poster','Retro & Vintage','Modern & Tech','Editorial Serif','Clean Sans'];
+  const FONT_CATS = ['All','Heavy Display','Retro & Poster','Condensed','Geometric & Tech','Monospace','Editorial Serif'];
   const FONTS = [
-    ['Dela Gothic One','Display & Poster'],['Chakra Petch','Modern & Tech'],['Anton','Display & Poster'],
-    ['Bebas Neue','Display & Poster'],['Oswald','Display & Poster'],['Archivo Black','Display & Poster'],
-    ['Black Ops One','Display & Poster'],['Bungee','Display & Poster'],['Fugaz One','Display & Poster'],
-    ['Righteous','Retro & Vintage'],['Russo One','Display & Poster'],['Titan One','Display & Poster'],
-    ['Passion One','Display & Poster'],['Bowlby One SC','Display & Poster'],['Rubik Mono One','Display & Poster'],
-    ['Syne','Display & Poster'],['Unbounded','Display & Poster'],['Bricolage Grotesque','Display & Poster'],
-    ['Abril Fatface','Retro & Vintage'],['Alfa Slab One','Retro & Vintage'],['Shrikhand','Retro & Vintage'],
-    ['Ultra','Retro & Vintage'],['Fascinate Inline','Retro & Vintage'],['Monoton','Retro & Vintage'],
-    ['Modak','Retro & Vintage'],['Lobster','Retro & Vintage'],['Pacifico','Retro & Vintage'],
-    ['Corben','Retro & Vintage'],['Cooper Hewitt','Retro & Vintage'],['Bitter','Editorial Serif'],
-    ['Fraunces','Editorial Serif'],['Playfair Display','Editorial Serif'],['Cormorant Garamond','Editorial Serif'],
-    ['DM Serif Display','Editorial Serif'],['Instrument Serif','Editorial Serif'],['Libre Baskerville','Editorial Serif'],
-    ['Bodoni Moda','Editorial Serif'],['Cinzel','Editorial Serif'],['Lora','Editorial Serif'],
-    ['Merriweather','Editorial Serif'],['EB Garamond','Editorial Serif'],['Newsreader','Editorial Serif'],
-    ['Spectral','Editorial Serif'],['Young Serif','Editorial Serif'],['Space Grotesk','Modern & Tech'],
-    ['Space Mono','Modern & Tech'],['Orbitron','Modern & Tech'],['Audiowide','Modern & Tech'],
-    ['Michroma','Modern & Tech'],['Rajdhani','Modern & Tech'],['Teko','Modern & Tech'],
-    ['Saira Condensed','Modern & Tech'],['Oxanium','Modern & Tech'],['Syncopate','Modern & Tech'],
-    ['JetBrains Mono','Modern & Tech'],['IBM Plex Mono','Modern & Tech'],['Share Tech Mono','Modern & Tech'],
-    ['VT323','Modern & Tech'],['Inter','Clean Sans'],['Plus Jakarta Sans','Clean Sans'],
-    ['DM Sans','Clean Sans'],['Montserrat','Clean Sans'],['Poppins','Clean Sans'],
-    ['Raleway','Clean Sans'],['Work Sans','Clean Sans'],['Outfit','Clean Sans'],
-    ['Manrope','Clean Sans'],['Figtree','Clean Sans'],['Barlow Condensed','Clean Sans'],
-    ['Antonio','Display & Poster'],['Fjalla One','Display & Poster'],['Staatliches','Display & Poster'],
-    ['Changa One','Display & Poster'],['Squada One','Display & Poster'],['Krona One','Display & Poster'],
-    ['Paytone One','Display & Poster'],['Secular One','Display & Poster'],['Kanit','Modern & Tech']
-  ].map(([family, category]) => ({ family, category }));
+    { family:'Dela Gothic One', category:'Heavy Display', w:[400] },
+    { family:'Rubik Mono One', category:'Heavy Display', w:[400] },
+    { family:'Bowlby One', category:'Retro & Poster', w:[400] },
+    { family:'Gasoek One', category:'Heavy Display', w:[400] },
+    { family:'Bungee', category:'Retro & Poster', w:[400] },
+    { family:'Chakra Petch', category:'Geometric & Tech', w:[400,500,600,700] },
+    { family:'Barlow Semi Condensed', category:'Condensed', w:[400,600,700] },
+    { family:'Space Grotesk', category:'Geometric & Tech', w:[400,600,700] },
+    { family:'Anton', category:'Heavy Display', w:[400] },
+    { family:'Archivo Black', category:'Heavy Display', w:[400] },
+    { family:'Bakbak One', category:'Heavy Display', w:[400] },
+    { family:'Secular One', category:'Heavy Display', w:[400] },
+    { family:'Russo One', category:'Heavy Display', w:[400] },
+    { family:'Paytone One', category:'Heavy Display', w:[400] },
+    { family:'Krona One', category:'Heavy Display', w:[400] },
+    { family:'Syne', category:'Heavy Display', w:[600,700,800] },
+    { family:'Unbounded', category:'Heavy Display', w:[400,700,900] },
+    { family:'Climate Crisis', category:'Heavy Display', w:[400] },
+    { family:'Lalezar', category:'Heavy Display', w:[400] },
+    { family:'Passion One', category:'Heavy Display', w:[400,700,900] },
+    { family:'Black Ops One', category:'Heavy Display', w:[400] },
+    { family:'Staatliches', category:'Heavy Display', w:[400] },
+    { family:'Squada One', category:'Heavy Display', w:[400] },
+    { family:'Fugaz One', category:'Heavy Display', w:[400] },
+    { family:'Alfa Slab One', category:'Retro & Poster', w:[400] },
+    { family:'Ultra', category:'Retro & Poster', w:[400] },
+    { family:'Titan One', category:'Retro & Poster', w:[400] },
+    { family:'Chango', category:'Retro & Poster', w:[400] },
+    { family:'Bungee Shade', category:'Retro & Poster', w:[400] },
+    { family:'Monoton', category:'Retro & Poster', w:[400] },
+    { family:'Shrikhand', category:'Retro & Poster', w:[400] },
+    { family:'Luckiest Guy', category:'Retro & Poster', w:[400] },
+    { family:'Rampart One', category:'Retro & Poster', w:[400] },
+    { family:'Bagel Fat One', category:'Retro & Poster', w:[400] },
+    { family:'Rubik Bubbles', category:'Retro & Poster', w:[400] },
+    { family:'Modak', category:'Retro & Poster', w:[400] },
+    { family:'Righteous', category:'Retro & Poster', w:[400] },
+    { family:'Racing Sans One', category:'Retro & Poster', w:[400] },
+    { family:'Calistoga', category:'Retro & Poster', w:[400] },
+    { family:'Bowlby One SC', category:'Retro & Poster', w:[400] },
+    { family:'Bungee Inline', category:'Retro & Poster', w:[400] },
+    { family:'Oi', category:'Retro & Poster', w:[400] },
+    { family:'Bebas Neue', category:'Condensed', w:[400] },
+    { family:'Oswald', category:'Condensed', w:[400,600,700] },
+    { family:'Antonio', category:'Condensed', w:[400,600,700] },
+    { family:'Big Shoulders Display', category:'Condensed', w:[600,700,800,900] },
+    { family:'Barlow Condensed', category:'Condensed', w:[400,600,700] },
+    { family:'Fjalla One', category:'Condensed', w:[400] },
+    { family:'Teko', category:'Condensed', w:[400,600,700] },
+    { family:'Saira Condensed', category:'Condensed', w:[400,600,700] },
+    { family:'Saira Extra Condensed', category:'Condensed', w:[400,600,700] },
+    { family:'Pathway Gothic One', category:'Condensed', w:[400] },
+    { family:'Orbitron', category:'Geometric & Tech', w:[400,600,700,900] },
+    { family:'Audiowide', category:'Geometric & Tech', w:[400] },
+    { family:'Michroma', category:'Geometric & Tech', w:[400] },
+    { family:'Syncopate', category:'Geometric & Tech', w:[400,700] },
+    { family:'Rajdhani', category:'Geometric & Tech', w:[500,600,700] },
+    { family:'Exo 2', category:'Geometric & Tech', w:[400,600,700,800] },
+    { family:'Kanit', category:'Geometric & Tech', w:[400,600,700,800] },
+    { family:'Quantico', category:'Geometric & Tech', w:[400,700] },
+    { family:'Plus Jakarta Sans', category:'Geometric & Tech', w:[400,600,700,800] },
+    { family:'Outfit', category:'Geometric & Tech', w:[400,600,700,900] },
+    { family:'Bricolage Grotesque', category:'Geometric & Tech', w:[400,600,700,800] },
+    { family:'DM Sans', category:'Geometric & Tech', w:[400,500,700] },
+    { family:'Manrope', category:'Geometric & Tech', w:[400,600,700,800] },
+    { family:'Instrument Sans', category:'Geometric & Tech', w:[400,600,700] },
+    { family:'JetBrains Mono', category:'Monospace', w:[400,600,700] },
+    { family:'Space Mono', category:'Monospace', w:[400,700] },
+    { family:'IBM Plex Mono', category:'Monospace', w:[400,600,700] },
+    { family:'Share Tech Mono', category:'Monospace', w:[400] },
+    { family:'Syne Mono', category:'Monospace', w:[400] },
+    { family:'Silkscreen', category:'Monospace', w:[400,700] },
+    { family:'Playfair Display', category:'Editorial Serif', w:[400,600,700,900] },
+    { family:'Fraunces', category:'Editorial Serif', w:[400,600,700,900] },
+    { family:'Abril Fatface', category:'Editorial Serif', w:[400] },
+    { family:'Yeseva One', category:'Editorial Serif', w:[400] },
+    { family:'Cormorant Garamond', category:'Editorial Serif', w:[400,600,700] },
+    { family:'Bodoni Moda', category:'Editorial Serif', w:[400,600,700,900] },
+  ];
 
   const loadedFonts = new Set(['Plus Jakarta Sans','JetBrains Mono']);
+  function getGoogleFontParam(family) {
+    const f = FONTS.find(x => x.family === family);
+    const enc = encodeURIComponent(family).replace(/%20/g, '+');
+    if (f) {
+      if (f.w.length === 1 && f.w[0] === 400) return 'family=' + enc;
+      return 'family=' + enc + ':wght@' + f.w.join(';');
+    }
+    return 'family=' + enc;
+  }
+  function getGoogleFontHref(families) {
+    const uniq = Array.from(new Set(families.filter(Boolean)));
+    if (!uniq.length) return '';
+    return 'https://fonts.googleapis.com/css2?' + uniq.map(getGoogleFontParam).join('&') + '&display=swap';
+  }
   function ensureFont(family) {
     if (!family || loadedFonts.has(family)) return;
     loadedFonts.add(family);
@@ -600,8 +632,13 @@
     if (document.getElementById(id)) return;
     const link = document.createElement('link');
     link.id = id; link.rel = 'stylesheet';
-    link.href = 'https://fonts.googleapis.com/css2?family=' + encodeURIComponent(family).replace(/%20/g,'+') + ':wght@400;600;700&display=swap';
+    link.href = getGoogleFontHref([family]);
     document.head.appendChild(link);
+  }
+  async function ensureFontAsync(family) {
+    if (!family) return;
+    ensureFont(family);
+    try { await document.fonts.load('40px "' + family + '"'); } catch {}
   }
 
   const RATIOS = [
@@ -1376,35 +1413,27 @@
     html += `<div class="brand-footer" style="font-size:${footerFs}px;color:${mData.theme.ink};">${BRAND_FOOTER}</div>`;
     sheet.innerHTML = html;
     applyTitleAutoFit(sheet);
-    renderFloatingBar();
   }
 
-  function renderFloatingBar() {
-    const bar = document.getElementById('floating-bar');
-    const qa = document.getElementById('quick-actions-float');
-    if (qa) qa.classList.toggle('visible', state.selectedIds.length > 0);
-    if (state.selectedIds.length === 1) {
-      const l = state.months[state.selectedMonth].layers.find(x => x.id === state.selectedIds[0]);
-      if (!l) { bar.className = 'floating-bar no-print'; return; }
-      bar.className = 'floating-bar no-print visible';
-      bar.innerHTML = `<span style="font-weight:600;max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(l.name)}</span>
-        <div class="divider-v"></div>
-        <button class="btn btn-xs" id="fb-up">Fwd</button>
-        <button class="btn btn-xs" id="fb-down">Back</button>
-        <button class="btn btn-xs" id="fb-lock">${l.locked?'Unlock':'Lock'}</button>
-        <button class="btn btn-xs" id="fb-dup">Duplicate</button>
-        <button class="btn btn-xs" id="fb-del" style="color:var(--danger);">Delete</button>`;
-      bar.querySelector('#fb-up').onclick = () => reorderLayer(l.id, 'up');
-      bar.querySelector('#fb-down').onclick = () => reorderLayer(l.id, 'down');
-      bar.querySelector('#fb-lock').onclick = () => updateLayerProp(l.id, { locked: !l.locked });
-      bar.querySelector('#fb-dup').onclick = () => duplicateLayer(l.id);
-      bar.querySelector('#fb-del').onclick = () => deleteLayer(l.id);
-    } else if (state.selectedIds.length >= 2) {
-      bar.className = 'floating-bar no-print visible';
-      bar.innerHTML = `<span style="font-weight:600;color:#60a5fa;">${state.selectedIds.length} layers selected</span><div class="divider-v"></div><span style="color:var(--muted);">Drag handles to move, resize, or rotate as a group</span>`;
-    } else {
-      bar.className = 'floating-bar no-print';
-    }
+  function centerSelectedOnCanvas() {
+    const layers = state.months[state.selectedMonth].layers;
+    const sel = layers.filter(l => state.selectedIds.includes(l.id) && !l.locked);
+    if (!sel.length) return;
+    pushHistory();
+    const gb = getGroupBounds(sel);
+    const dx = (100 - gb.width)/2 - gb.x, dy = (100 - gb.height)/2 - gb.y;
+    const set = new Set(sel.map(x => x.id));
+    syncSystemicAcrossMonths(layers.map(l => !set.has(l.id) ? l : { ...l, x: Math.round((l.x+dx)*100)/100, y: Math.round((l.y+dy)*100)/100 }));
+    renderAll();
+  }
+
+  function flipSelectedLayers(axis) {
+    const layers = state.months[state.selectedMonth].layers;
+    const set = new Set(state.selectedIds);
+    if (!set.size) return;
+    pushHistory();
+    syncSystemicAcrossMonths(layers.map(l => (!set.has(l.id) || l.locked) ? l : (axis === 'h' ? { ...l, flipX: !l.flipX } : { ...l, flipY: !l.flipY })));
+    renderAll();
   }
 
   // --- Pointer Interactions (Move, Resize, Rotate, Group Transform, Marquee) ---
@@ -2164,6 +2193,45 @@
     }
   }
 
+  function buildArrangeHtml(canDist) {
+    return `<div style="border-top:1px solid var(--border);padding-top:10px;">
+      <div class="section-title">
+        <span>Arrange &amp; Align</span>
+        <div class="pill-switch">
+          <button type="button" id="ins-at-canvas" class="${state.alignTarget==='canvas'?'active':''}">Canvas</button>
+          <button type="button" id="ins-at-sel" class="${state.alignTarget==='selection'?'active':''}" ${state.selectedIds.length<2?'disabled':''}>Sel</button>
+        </div>
+      </div>
+      <div class="arrange-grid" style="margin-bottom:4px;">
+        <button type="button" class="btn btn-xs" data-ins-align="left" title="Align Left">L</button>
+        <button type="button" class="btn btn-xs" data-ins-align="centerX" title="Center H (H)">CX</button>
+        <button type="button" class="btn btn-xs" data-ins-align="right" title="Align Right">R</button>
+        <button type="button" class="btn btn-xs" id="ins-center-both" title="Center on Canvas">Center</button>
+        <button type="button" class="btn btn-xs" data-ins-align="top" title="Align Top">T</button>
+        <button type="button" class="btn btn-xs" data-ins-align="centerY" title="Center V (V)">CY</button>
+        <button type="button" class="btn btn-xs" data-ins-align="bottom" title="Align Bottom">B</button>
+        <button type="button" class="btn btn-xs" id="ins-flip-h" title="Flip Horizontally">Flip H</button>
+      </div>
+      <div class="arrange-grid">
+        <button type="button" class="btn btn-xs" id="ins-flip-v" title="Flip Vertically">Flip V</button>
+        <button type="button" class="btn btn-xs" id="ins-dist-h" title="Distribute Horizontally" ${!canDist?'disabled':''}>Dist H</button>
+        <button type="button" class="btn btn-xs" id="ins-dist-v" title="Distribute Vertically" ${!canDist?'disabled':''}>Dist V</button>
+        <div></div>
+      </div>
+    </div>`;
+  }
+
+  function wireArrangeEvents(el) {
+    el.querySelector('#ins-at-canvas').onclick = () => { state.alignTarget = 'canvas'; renderAll(); };
+    el.querySelector('#ins-at-sel').onclick = () => { if (state.selectedIds.length >= 2) { state.alignTarget = 'selection'; renderAll(); } };
+    el.querySelectorAll('[data-ins-align]').forEach(b => b.onclick = () => alignSelected(b.dataset.insAlign));
+    el.querySelector('#ins-center-both').onclick = centerSelectedOnCanvas;
+    el.querySelector('#ins-flip-h').onclick = () => flipSelectedLayers('h');
+    el.querySelector('#ins-flip-v').onclick = () => flipSelectedLayers('v');
+    el.querySelector('#ins-dist-h').onclick = () => distributeSelected('h');
+    el.querySelector('#ins-dist-v').onclick = () => distributeSelected('v');
+  }
+
   function renderInspector() {
     const el = document.getElementById('inspector-body');
     const layers = state.months[state.selectedMonth].layers;
@@ -2178,21 +2246,27 @@
       const gb = getGroupBounds(sel);
       const avgOp = Math.round((sel.reduce((a,x)=>a+x.opacity,0)/sel.length)*100);
       const a = state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h);
+      const canDist = state.alignTarget === 'canvas' || sel.length >= 3;
       el.innerHTML = `
         <div>
-          <div class="section-title"><span>Group Selection (${sel.length} layers)</span></div>
-          <p style="font-size:11px;color:var(--muted);margin:0 0 10px 0;">Move, resize, or rotate selected layers together. Changes sync across all 12 months.</p>
+          <div class="section-title">
+            <span>Group (${sel.length} layers)</span>
+            <div style="display:flex;gap:4px;">
+              <button type="button" class="btn btn-xs" id="grp-lock-btn">${sel.some(x=>!x.locked)?'Lock':'Unlock'}</button>
+            </div>
+          </div>
+          <p style="font-size:11px;color:var(--muted);margin:0 0 8px 0;">Transform &amp; align selected layers together. Layout syncs across all 12 months.</p>
           <div class="field-grid">
             <div><span class="field-label">Group X (%)</span><input id="gx" type="number" step="0.5" class="input mono" value="${gb.x.toFixed(1)}" /></div>
             <div><span class="field-label">Group Y (%)</span><input id="gy" type="number" step="0.5" class="input mono" value="${gb.y.toFixed(1)}" /></div>
-            <div><span class="field-label">Group W (%)</span><input id="gw" type="number" step="0.5" class="input mono" value="${gb.width.toFixed(1)}" /></div>
-            <div><span class="field-label">Group H (%)</span><input id="gh" type="number" step="0.5" class="input mono" value="${gb.height.toFixed(1)}" /></div>
+            <div><span class="field-label">Group W (%)</span><input id="gw" type="number" step="0.5" min="4" class="input mono" value="${gb.width.toFixed(1)}" /></div>
+            <div><span class="field-label">Group H (%)</span><input id="gh" type="number" step="0.5" min="2" class="input mono" value="${gb.height.toFixed(1)}" /></div>
           </div>
-          <div style="margin-top:10px;">
+          <div style="margin-top:8px;">
             <span class="field-label">Group Opacity (${avgOp}%)</span>
             <input id="gop" type="range" min="0" max="100" step="1" value="${avgOp}" style="width:100%;" />
           </div>
-          <div style="margin-top:10px;">
+          <div style="margin-top:8px;">
             <span class="field-label">Rotate Group</span>
             <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:4px;">
               <button type="button" class="btn btn-xs mono" data-grot="-15">-15°</button>
@@ -2202,10 +2276,13 @@
             </div>
           </div>
         </div>
+        ${buildArrangeHtml(canDist)}
         <div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:5px;">
           ${sel.map(l => `<div style="display:flex;justify-content:space-between;padding:6px 8px;border:1px solid var(--border);border-radius:6px;"><span>${escHtml(l.name)}</span><span class="mono" style="color:var(--muted);">${Math.round(l.x)}%, ${Math.round(l.y)}%</span></div>`).join('')}
         </div>`;
 
+      el.querySelector('#grp-lock-btn').onclick = toggleLockShortcut;
+      wireArrangeEvents(el);
       const applyB = (patch) => {
         pushHistory();
         const next = resizeGroup(layers, state.selectedIds, gb, { ...gb, ...patch });
@@ -2236,41 +2313,14 @@
     const opPct = Math.round((l.opacity ?? 1) * 100);
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:8px;">
-        <div><div style="font-weight:700;">${escHtml(l.name)}</div><div style="font-size:11px;color:var(--muted);">Layer Properties</div></div>
-        <div style="display:flex;gap:4px;">
-          <button type="button" class="btn btn-xs" id="ins-lock">${l.locked?'Unlock':'Lock'}</button>
+        <div style="min-width:0;"><div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escHtml(l.name)}</div><div style="font-size:11px;color:var(--muted);">Layer Properties</div></div>
+        <div style="display:flex;gap:4px;flex-shrink:0;">
+          <button type="button" class="btn btn-xs" id="ins-dup" title="Duplicate">Dup</button>
+          <button type="button" class="btn btn-xs" id="ins-lock" title="Lock / Unlock (L)">${l.locked?'Unlock':'Lock'}</button>
           <button type="button" class="btn btn-xs" id="ins-del" style="color:var(--danger);">Del</button>
         </div>
       </div>
-      <div>
-        <div class="section-title"><span>Position &amp; Size (%)</span></div>
-        <div class="field-grid">
-          <div><span class="field-label">X</span><input id="ix" type="number" step="0.5" class="input mono" value="${l.x.toFixed(1)}" ${l.locked?'disabled':''} /></div>
-          <div><span class="field-label">Y</span><input id="iy" type="number" step="0.5" class="input mono" value="${l.y.toFixed(1)}" ${l.locked?'disabled':''} /></div>
-          <div><span class="field-label">Width</span><input id="iw" type="number" step="0.5" min="2" class="input mono" value="${l.width.toFixed(1)}" ${l.locked?'disabled':''} /></div>
-          <div><span class="field-label">Height</span><input id="ih" type="number" step="0.5" min="1" class="input mono" value="${l.height.toFixed(1)}" ${l.locked?'disabled':''} /></div>
-          <div><span class="field-label">Rotation (°)</span><input id="irot" type="number" step="1" min="-180" max="180" class="input mono" value="${l.rotation}" ${l.locked?'disabled':''} /></div>
-          <div><span class="field-label">Opacity (<span id="iop-val">${opPct}</span>%)</span><input id="iop" type="range" min="0" max="100" step="1" value="${opPct}" style="width:100%;margin-top:6px;" /></div>
-        </div>
-        <div style="margin-top:8px;">
-          <span class="field-label">Blend Mode</span>
-          <select id="iblend" class="input">${BLEND_MODES.map(bm => `<option value="${bm}" ${(l.blendMode||'normal')===bm?'selected':''}>${bm}</option>`).join('')}</select>
-        </div>
-      </div>
-      ${l.kind !== 'image' ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
-        <div class="section-title"><span>Color (This Month)</span></div>
-        <div style="display:flex;align-items:center;gap:6px;">
-          <input type="color" id="icol" value="${l.color}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
-          <input type="text" id="icolhex" class="input mono" value="${l.color}" />
-        </div>
-      </div>` : ''}
-      ${l.kind === 'sticker' ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
-        <div class="section-title"><span>Sticker Graphic</span></div>
-        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
-          ${STICKERS.map(st => `<button type="button" class="btn btn-xs" data-pick-sticker="${st.id}" style="padding:6px;${l.stickerId===st.id?'border-color:var(--accent);background:var(--accent-soft);':''}"><img src="${getStickerDataUri(st.id, l.color)}" width="24" height="24" /></button>`).join('')}
-        </div>
-      </div>` : ''}
-      ${hasTypo ? `<div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+      ${hasTypo ? `<div style="display:flex;flex-direction:column;gap:8px;">
         <div class="section-title"><span>Typography (Syncs 12 Months)</span></div>
         <button type="button" id="btn-open-fonts" class="btn" style="justify-content:space-between;font-family:${fontStack(l.fontFamily)};"><span>${l.fontFamily}</span><span style="font-size:10px;color:var(--muted);">78 fonts ▾</span></button>
         <div class="field-grid">
@@ -2286,6 +2336,35 @@
             <option value="none" ${l.textTransform==='none'?'selected':''}>Normal</option>
             <option value="lowercase" ${l.textTransform==='lowercase'?'selected':''}>lowercase</option>
           </select>
+        </div>
+      </div>` : ''}
+      ${l.kind !== 'image' ? `<div style="${hasTypo?'border-top:1px solid var(--border);padding-top:10px;':''}">
+        <div class="section-title"><span>Color (This Month)</span></div>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <input type="color" id="icol" value="${l.color}" style="width:32px;height:28px;border:none;background:none;cursor:pointer;padding:0;" />
+          <input type="text" id="icolhex" class="input mono" value="${l.color}" />
+        </div>
+      </div>` : ''}
+      ${buildArrangeHtml(state.alignTarget === 'canvas')}
+      <div style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="section-title"><span>Position &amp; Size (%)</span></div>
+        <div class="field-grid">
+          <div><span class="field-label">X</span><input id="ix" type="number" step="0.5" class="input mono" value="${l.x.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Y</span><input id="iy" type="number" step="0.5" class="input mono" value="${l.y.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Width</span><input id="iw" type="number" step="0.5" min="2" class="input mono" value="${l.width.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Height</span><input id="ih" type="number" step="0.5" min="1" class="input mono" value="${l.height.toFixed(1)}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Rotation (°)</span><input id="irot" type="number" step="1" min="-180" max="180" class="input mono" value="${l.rotation}" ${l.locked?'disabled':''} /></div>
+          <div><span class="field-label">Opacity (<span id="iop-val">${opPct}</span>%)</span><input id="iop" type="range" min="0" max="100" step="1" value="${opPct}" style="width:100%;margin-top:6px;" /></div>
+        </div>
+        <div style="margin-top:8px;">
+          <span class="field-label">Blend Mode</span>
+          <select id="iblend" class="input">${BLEND_MODES.map(bm => `<option value="${bm}" ${(l.blendMode||'normal')===bm?'selected':''}>${bm}</option>`).join('')}</select>
+        </div>
+      </div>
+      ${l.kind === 'sticker' ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
+        <div class="section-title"><span>Sticker Graphic</span></div>
+        <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px;">
+          ${STICKERS.map(st => `<button type="button" class="btn btn-xs" data-pick-sticker="${st.id}" style="padding:6px;${l.stickerId===st.id?'border-color:var(--accent);background:var(--accent-soft);':''}"><img src="${getStickerDataUri(st.id, l.color)}" width="24" height="24" /></button>`).join('')}
         </div>
       </div>` : ''}
       ${(l.kind==='text'||l.kind==='monthTitle'||l.kind==='yearLabel') ? `<div style="border-top:1px solid var(--border);padding-top:10px;">
@@ -2316,8 +2395,10 @@
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="iydots" ${l.yearlyShowSpecialDots!==false?'checked':''}/> Show holiday &amp; special-day dots</label>
       </div>` : ''}`;
 
+    el.querySelector('#ins-dup').onclick = () => duplicateLayer(l.id);
     el.querySelector('#ins-lock').onclick = () => updateLayerProp(l.id, { locked: !l.locked });
     el.querySelector('#ins-del').onclick = () => deleteLayer(l.id);
+    wireArrangeEvents(el);
     el.querySelector('#ix').onchange = e => updateLayerProp(l.id, { x: Number(e.target.value) });
     el.querySelector('#iy').onchange = e => updateLayerProp(l.id, { y: Number(e.target.value) });
     el.querySelector('#iw').onchange = e => updateLayerProp(l.id, { width: Math.max(2, Number(e.target.value)) });
@@ -2408,7 +2489,7 @@
   document.getElementById('font-search-input').oninput = renderFontList;
   window.addEventListener('mousedown', (e) => {
     const pop = document.getElementById('font-popover');
-    if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('#btn-open-fonts')) {
+    if (pop.classList.contains('open') && !pop.contains(e.target) && !e.target.closest('#btn-open-fonts, #btn-open-ytitle-fonts')) {
       pop.classList.remove('open');
     }
   });
@@ -2492,7 +2573,19 @@
     return out;
   }
 
+  async function preloadMonthFonts(monthIdx) {
+    const m = state.months[monthIdx];
+    const fams = new Set(['Plus Jakarta Sans', 'JetBrains Mono']);
+    m.layers.forEach(l => {
+      if (l.fontFamily) fams.add(l.fontFamily);
+      if (l.yearlyMonthTitleFontFamily) fams.add(l.yearlyMonthTitleFontFamily);
+    });
+    await Promise.all(Array.from(fams).map(ensureFontAsync));
+    try { await document.fonts.ready; } catch {}
+  }
+
   async function renderMonthToCanvas(monthIdx, targetW, targetH) {
+    await preloadMonthFonts(monthIdx);
     const cv = document.createElement('canvas');
     cv.width = targetW; cv.height = targetH;
     const ctx = cv.getContext('2d');
@@ -2766,17 +2859,19 @@
       if (l.kind === 'monthTitle') {
         const txt = formatCase(l.customText?.trim() || getMonthTitleText(state.language, monthIdx, state.titleFormat), l.textTransform);
         const fs = lh*0.92*(l.fontSizeScale||1);
-        inner = `<text x="${lx.toFixed(1)}" y="${(ly+fs*0.85).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="${l.fontWeight||400}" fill="${esc(l.color)}">${esc(txt)}</text>`;
+        const anc = l.textAlign==='center'?'middle':l.textAlign==='right'?'end':'start';
+        const ax = l.textAlign==='center'?lx+lw/2:l.textAlign==='right'?lx+lw:lx;
+        inner = `<text x="${ax.toFixed(1)}" y="${(ly+fs*0.85).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="${l.fontWeight||400}" letter-spacing="${l.letterSpacing||0}em" fill="${esc(l.color)}" text-anchor="${anc}">${esc(txt)}</text>`;
       } else if (l.kind === 'yearLabel') {
         const txt = formatCase(l.customText?.trim() || String(state.year), l.textTransform);
         const fs = Math.min(lh*0.86, lw*0.28)*(l.fontSizeScale||1);
         const ax = l.textAlign==='center'?lx+lw/2:l.textAlign==='right'?lx+lw:lx;
         const anc = l.textAlign==='center'?'middle':l.textAlign==='right'?'end':'start';
-        inner = `<text x="${ax.toFixed(1)}" y="${(ly+lh/2+fs*0.35).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="700" fill="${esc(l.color)}" text-anchor="${anc}">${esc(txt)}</text>`;
+        inner = `<text x="${ax.toFixed(1)}" y="${(ly+lh/2+fs*0.35).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="${l.fontWeight||700}" letter-spacing="${l.letterSpacing||0}em" fill="${esc(l.color)}" text-anchor="${anc}">${esc(txt)}</text>`;
       } else if (l.kind === 'weekdayHeader') {
         const arr = getLangWeekdays(state.language, state.weekdayFormat, state.weekStart);
         const colW=lw/7, fs=Math.min(lh*0.72,colW*0.32)*(l.fontSizeScale||1);
-        for (let i=0;i<7;i++) inner += `<text x="${(lx+colW*(i+0.5)).toFixed(1)}" y="${(ly+lh/2+fs*0.35).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" fill="${esc(l.color)}" text-anchor="middle">${esc(formatCase(arr[i], l.textTransform))}</text>`;
+        for (let i=0;i<7;i++) inner += `<text x="${(lx+colW*(i+0.5)).toFixed(1)}" y="${(ly+lh/2+fs*0.35).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" font-weight="${l.fontWeight||400}" letter-spacing="${l.letterSpacing||0}em" fill="${esc(l.color)}" text-anchor="middle">${esc(formatCase(arr[i], l.textTransform))}</text>`;
       } else if (l.kind === 'calendarGrid') {
         const dim=getDaysInMonth(state.year,monthIdx), first=getFirstOffset(state.year,monthIdx,state.weekStart), rows=getRowCount(state.year,monthIdx,state.weekStart);
         const colW=lw/7, rowH=lh/rows, sw=((l.borderWidth??1.4)/1000)*W, pad=((l.cellPadding??8)/1000)*shortest;
@@ -2893,19 +2988,77 @@
     cv.getContext('2d').drawImage(rendered, 0, 0);
   }
 
+  function buildStandaloneSingleHtml(indices) {
+    const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, 300);
+    const fams = new Set(['Plus Jakarta Sans', 'JetBrains Mono']);
+    for (const mIdx of indices) {
+      state.months[mIdx].layers.forEach(l => {
+        if (!l.visible) return;
+        if (l.fontFamily) fams.add(l.fontFamily);
+        if (l.yearlyMonthTitleFontFamily) fams.add(l.yearlyMonthTitleFontFamily);
+      });
+    }
+    const famArr = Array.from(fams);
+    const linkTags = [];
+    for (let i = 0; i < famArr.length; i += 15) {
+      linkTags.push(`  <link rel="stylesheet" href="${getGoogleFontHref(famArr.slice(i, i + 15))}" />`);
+    }
+    linkTags.push(`  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;700&display=swap" />`);
+    const isY = state.calendarMode === 'yearly';
+    const title = isY ? `PodsyPro ${state.year} Single Page 12-Month Calendar` : `PodsyPro ${state.year} Calendar Minimal`;
+    const sections = indices.map(mIdx => {
+      const svg = buildMonthSvg(mIdx).replace(/^<\?xml[^>]*>\s*/i, '').replace(/<svg /, '<svg style="width:100%;height:auto;display:block;" ');
+      return `  <section class="sheet" data-month="${mIdx}">\n${svg}\n  </section>`;
+    }).join('\n');
+    return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escHtml(title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+${linkTags.join('\n')}
+  <style>
+    *{box-sizing:border-box}
+    html,body{margin:0;padding:0;background:#09090b;color:#f4f4f5;font-family:'Plus Jakarta Sans',system-ui,sans-serif}
+    .bar{position:sticky;top:0;z-index:20;display:flex;align-items:center;justify-content:space-between;padding:10px 18px;background:rgba(17,17,20,.92);border-bottom:1px solid #27272e;font-size:12px}
+    .btn{padding:6px 14px;border-radius:7px;border:none;background:#2563eb;color:#fff;font-weight:600;font-size:12px;cursor:pointer}
+    .wrap{display:flex;flex-direction:column;align-items:center;gap:28px;padding:24px 16px 40px}
+    .sheet{width:min(92vw,${dims.widthIn >= dims.heightIn ? '1080px' : '780px'});aspect-ratio:${dims.widthIn} / ${dims.heightIn};box-shadow:0 22px 60px rgba(0,0,0,.55);overflow:hidden;background:#fff}
+    @page{size:${dims.widthIn}in ${dims.heightIn}in;margin:0}
+    @media print{html,body{background:#fff}.bar{display:none!important}.wrap{padding:0;gap:0;display:block}.sheet{width:100%;box-shadow:none;page-break-after:always}.sheet:last-child{page-break-after:auto}}
+  </style>
+</head>
+<body>
+  <div class="bar"><strong>${escHtml(title)} · ${dims.widthIn}" × ${dims.heightIn}" · ${BRAND_FOOTER}</strong><button type="button" class="btn" onclick="window.print()">Print / Save PDF</button></div>
+  <main class="wrap">\n${sections}\n  </main>
+</body>
+</html>`;
+  }
+
   async function runExport() {
     const isY = state.calendarMode === 'yearly';
     const scope = isY ? 'current' : document.getElementById('export-scope').value;
     const dpi = Number(document.getElementById('export-dpi').value);
     const status = document.getElementById('export-status');
-    status.textContent = 'Generating print file...';
+    status.textContent = 'Preparing fonts & print file...';
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
     const indices = scope === 'all' ? Array.from({length:12},(_,i)=>i) : [state.selectedMonth];
     const slug = (mIdx) => isY ? '12-months-single-page' : UI_MONTHS[mIdx].toLowerCase();
 
+    await Promise.all(indices.map(preloadMonthFonts));
+
     if (document.getElementById('chk-include-txt')?.checked) {
       const txt = document.getElementById('export-spec-textarea')?.value || generateListingSpecText();
       downloadBlob(new Blob([txt], { type:'text/plain;charset=utf-8' }), `podsypro-${state.year}-listing-spec.txt`);
+    }
+
+    if (exportFmt === 'html') {
+      const html = buildStandaloneSingleHtml(indices);
+      downloadBlob(new Blob([html], { type:'text/html;charset=utf-8' }), `podsypro-${state.year}-${isY?'12-months-single-page':(scope==='all'?'all-months':UI_MONTHS[state.selectedMonth].toLowerCase())}.html`);
+      status.textContent = 'Single HTML exported (matches live preview).';
+      return;
     }
 
     if (exportFmt === 'svg') {
@@ -2980,19 +3133,12 @@
     }
     const mCur = state.months[state.selectedMonth];
     const gridOn = mCur.layers.some(l => (l.kind === 'calendarGrid' || l.kind === 'yearlyGrid') && l.visible);
-    const selLocked = state.selectedIds.length > 0 && mCur.layers.some(l => state.selectedIds.includes(l.id) && l.locked);
     const gridBtn = document.getElementById('btn-grid-toggle');
-    const lockBtn = document.getElementById('btn-lock-toggle');
     gridBtn.classList.toggle('btn-primary', gridOn);
-    lockBtn.disabled = state.selectedIds.length === 0;
-    lockBtn.style.borderColor = selLocked ? 'var(--warn)' : '';
-    lockBtn.style.color = selLocked ? 'var(--warn)' : '';
     const snapBtn = document.getElementById('btn-snap');
     snapBtn.textContent = 'Snap';
     snapBtn.classList.toggle('btn-primary', state.snapEnabled);
     document.getElementById('btn-zoom-fit').textContent = state.zoomMode === 'fit' ? 'Fit' : Math.round(state.zoomMode*100) + '%';
-    document.getElementById('align-target-canvas').classList.toggle('active', state.alignTarget === 'canvas');
-    document.getElementById('align-target-selection').classList.toggle('active', state.alignTarget === 'selection');
     document.getElementById('nav-editor').classList.toggle('active', state.viewMode === 'editor');
     document.getElementById('nav-overview').classList.toggle('active', state.viewMode === 'grid');
     document.getElementById('editor-workspace').style.display = state.viewMode === 'editor' ? 'flex' : 'none';
@@ -3013,48 +3159,15 @@
   document.getElementById('mode-monthly-btn').onclick = () => switchCalendarMode('monthly');
   document.getElementById('mode-yearly-btn').onclick = () => switchCalendarMode('yearly');
   document.getElementById('btn-grid-toggle').onclick = toggleGridShortcut;
-  document.getElementById('btn-lock-toggle').onclick = toggleLockShortcut;
   document.getElementById('btn-prev-month').onclick = () => { state.selectedMonth = (state.selectedMonth + 11) % 12; renderAll(); };
   document.getElementById('btn-next-month').onclick = () => { state.selectedMonth = (state.selectedMonth + 1) % 12; renderAll(); };
   document.getElementById('btn-undo').onclick = () => { if (!history.length) return; redoStack.push(cloneStateSnapshot()); restoreSnapshot(history.pop()); };
   document.getElementById('btn-redo').onclick = () => { if (!redoStack.length) return; history.push(cloneStateSnapshot()); restoreSnapshot(redoStack.pop()); };
   document.getElementById('history-scrubber').oninput = (e) => scrubHistoryTo(Number(e.target.value));
-  document.getElementById('qa-center').onclick = () => {
-    const layers = state.months[state.selectedMonth].layers;
-    const sel = layers.filter(l => state.selectedIds.includes(l.id) && !l.locked);
-    if (!sel.length) return;
-    pushHistory();
-    const gb = getGroupBounds(sel);
-    const dx = (100 - gb.width)/2 - gb.x, dy = (100 - gb.height)/2 - gb.y;
-    const set = new Set(sel.map(x => x.id));
-    syncSystemicAcrossMonths(layers.map(l => !set.has(l.id) ? l : { ...l, x: Math.round((l.x+dx)*100)/100, y: Math.round((l.y+dy)*100)/100 }));
-    renderAll();
-  };
-  document.getElementById('qa-flip-h').onclick = () => {
-    const layers = state.months[state.selectedMonth].layers;
-    const set = new Set(state.selectedIds);
-    if (!set.size) return;
-    pushHistory();
-    syncSystemicAcrossMonths(layers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, flipX: !l.flipX }));
-    renderAll();
-  };
-  document.getElementById('qa-flip-v').onclick = () => {
-    const layers = state.months[state.selectedMonth].layers;
-    const set = new Set(state.selectedIds);
-    if (!set.size) return;
-    pushHistory();
-    syncSystemicAcrossMonths(layers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, flipY: !l.flipY }));
-    renderAll();
-  };
   document.getElementById('btn-snap').onclick = () => { state.snapEnabled = !state.snapEnabled; renderAll(); };
   document.getElementById('btn-zoom-fit').onclick = () => { state.zoomMode = 'fit'; renderAll(); };
   document.getElementById('btn-zoom-out').onclick = () => { const c = state.zoomMode==='fit'?1:state.zoomMode; state.zoomMode = Math.max(0.4, Math.round((c-0.15)*100)/100); renderAll(); };
   document.getElementById('btn-zoom-in').onclick = () => { const c = state.zoomMode==='fit'?1:state.zoomMode; state.zoomMode = Math.min(2, Math.round((c+0.15)*100)/100); renderAll(); };
-  document.getElementById('align-target-canvas').onclick = () => { state.alignTarget = 'canvas'; renderAll(); };
-  document.getElementById('align-target-selection').onclick = () => { state.alignTarget = 'selection'; renderAll(); };
-  document.querySelectorAll('[data-align]').forEach(b => b.onclick = () => alignSelected(b.dataset.align));
-  document.getElementById('btn-dist-h').onclick = () => distributeSelected('h');
-  document.getElementById('btn-dist-v').onclick = () => distributeSelected('v');
   document.querySelectorAll('[data-left-tab]').forEach(b => b.onclick = () => {
     state.leftTab = b.dataset.leftTab;
     document.querySelectorAll('[data-left-tab]').forEach(x => x.classList.toggle('active', x===b));

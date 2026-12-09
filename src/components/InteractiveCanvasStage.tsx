@@ -1,29 +1,17 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowDown,
-  ArrowUp,
-  Copy,
-  Lock,
-  RotateCw,
-  Trash2,
-  Unlock,
-} from 'lucide-react';
+import { RotateCw } from 'lucide-react';
 import type { BoundingBox, CanvasLayer, SnapGuide, StudioState } from '../types/studio';
 import { computePrintDimensions } from '../utils/dimensions';
 import {
   BRAND_FOOTER_TEXT,
-  centerLayersOnCanvas,
   computeSnapPosition,
   computeSnapResize,
-  distributeLayers,
   expandGroupSelection,
-  flipSelectedLayers,
   getGroupBounds,
   resizeGroupLayers,
   rotateGroupLayers,
 } from '../utils/layoutEngine';
 import { CanvasLayerView } from './CanvasLayerView';
-import { QuickActionsMenu } from './QuickActionsMenu';
 
 interface InteractiveCanvasStageProps {
   state: StudioState;
@@ -32,10 +20,6 @@ interface InteractiveCanvasStageProps {
   onSelectLayers: (ids: string[]) => void;
   onUpdateLayersLive: (layers: CanvasLayer[]) => void;
   onCommitLayers: (layers: CanvasLayer[], preDragLayers?: CanvasLayer[]) => void;
-  onReorderLayer: (id: string, dir: 'up' | 'down') => void;
-  onToggleLock: (id: string) => void;
-  onDuplicateLayer: (id: string) => void;
-  onDeleteLayer: (id: string) => void;
   onUpdateDayNote: (day: number, text: string) => void;
   onChangeZoom?: (z: 'fit' | number) => void;
 }
@@ -62,10 +46,6 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
   onSelectLayers,
   onUpdateLayersLive,
   onCommitLayers,
-  onReorderLayer,
-  onToggleLock,
-  onDuplicateLayer,
-  onDeleteLayer,
   onUpdateDayNote,
   onChangeZoom,
 }) => {
@@ -1119,52 +1099,6 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
       </div>
       </div>
       </div>
-
-      {/* Quick Actions Bar (docked below viewport so it never covers canvas footer) */}
-      {selectedLayers.length > 0 && (
-        <div className="shrink-0 py-1.5 px-2 bg-neutral-950/95 border-t border-neutral-900 flex justify-center">
-          <QuickActionsMenu
-            selectedLayers={selectedLayers}
-            onCenterOnCanvas={(axis) => {
-              if (selectedLayerIds.length === 0) return;
-              const next = centerLayersOnCanvas(monthData.layers, selectedLayerIds, axis);
-              onCommitLayers(next);
-            }}
-            onFlipHorizontally={() => {
-              if (selectedLayerIds.length === 0) return;
-              const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'horizontal');
-              onCommitLayers(next);
-            }}
-            onFlipVertically={() => {
-              if (selectedLayerIds.length === 0) return;
-              const next = flipSelectedLayers(monthData.layers, selectedLayerIds, 'vertical');
-              onCommitLayers(next);
-            }}
-            onDistributeEvenlyCanvas={(axis) => {
-              if (selectedLayerIds.length === 0) return;
-              const next = distributeLayers(monthData.layers, selectedLayerIds, axis, 'canvas');
-              onCommitLayers(next);
-            }}
-            onToggleLock={() => {
-              if (selectedLayerIds.length === 0) return;
-              const anyUnlocked = selectedLayers.some((l) => !l.locked);
-              const selSet = new Set(selectedLayerIds);
-              const next = monthData.layers.map((l) =>
-                selSet.has(l.id) ? { ...l, locked: anyUnlocked } : l
-              );
-              onCommitLayers(next);
-            }}
-            onDuplicate={() => {
-              if (selectedLayerIds.length === 0) return;
-              selectedLayerIds.forEach((id) => onDuplicateLayer(id));
-            }}
-            onDelete={() => {
-              if (selectedLayerIds.length === 0) return;
-              selectedLayerIds.forEach((id) => onDeleteLayer(id));
-            }}
-          />
-        </div>
-      )}
     </div>
   );
 };

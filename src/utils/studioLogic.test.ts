@@ -29,7 +29,8 @@ import {
 import { createPhysChunk, injectPngDpi } from './pngEncoder';
 import { STUDIO_FONTS } from './fonts';
 import { COLOR_PALETTES, ORIGINAL_RETRO_MONTHS } from './palettes';
-import type { MonthData } from '../types/studio';
+import { exportSingleHtml } from './exportEngine';
+import type { MonthData, StudioState } from '../types/studio';
 
 test('computePrintDimensions enforces 40-inch shortest side at 300 DPI', () => {
   // Portrait 611:805
@@ -402,7 +403,7 @@ import {
 } from './layoutEngine';
 import { extractPaletteFromImageData } from './paletteExtractor';
 import { generateCalendarSpecText } from './specTextGenerator';
-import type { CustomSpecialDay, StudioState } from '../types/studio';
+import type { CustomSpecialDay } from '../types/studio';
 
 test('ISO week numbers and worldwide holidays compute accurately', () => {
   // Jan 4, 2027 is Monday of ISO Week 1; Jan 1, 2027 (Fri) is Week 53 of 2026
@@ -881,5 +882,57 @@ test('single-page 12-month poster preserves and syncs exact active theme fonts b
   );
 });
 
+test('exportSingleHtml embeds exact Google Fonts without invalid weights and includes musicposter.shop', async () => {
+  const customState: StudioState = {
+    year: 2027,
+    selectedMonth: 0,
+    calendarMode: 'yearly',
+    viewMode: 'editor',
+    language: 'en',
+    weekStart: 0,
+    weekdayFormat: 'short',
+    holidayPreset: 'us',
+    aspectRatio: { id: '2-3', label: 'Poster 2:3', w: 2, h: 3, category: 'Poster' },
+    autoReflow: true,
+    snapEnabled: true,
+    showWeekNumbers: false,
+    activePaletteId: COLOR_PALETTES[0].id,
+    titleFormat: 'short',
+    dayNotes: {},
+    customSpecialDays: [],
+    months: ORIGINAL_RETRO_MONTHS.map((t) => ({
+      theme: { ...t },
+      background: {
+        color: t.bg,
+        imageFit: 'cover',
+        imageOpacity: 1,
+        imageBlur: 0,
+        imageScale: 1,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+        overlayColor: '#000000',
+        overlayOpacity: 0,
+      },
+      layers: createYearlyDefaultLayers(t, 2, 3).map((l) => {
+        if (l.kind === 'yearLabel') return { ...l, fontFamily: 'Playfair Display' };
+        if (l.kind === 'yearlyGrid') {
+          return {
+            ...l,
+            fontFamily: 'Space Mono',
+            yearlyMonthTitleFontFamily: 'Anton',
+          };
+        }
+        return l;
+      }),
+    })),
+  };
 
-
+  const html = await exportSingleHtml(customState, [0], 72);
+  assert.ok(html.includes('<!DOCTYPE html>'));
+  assert.ok(html.includes('https://fonts.googleapis.com/css2?'));
+  assert.ok(html.includes('Playfair+Display'));
+  assert.ok(html.includes('family=Anton'));
+  assert.ok(!html.includes('Anton:wght@'), 'Single-weight Google Font Anton must not carry :wght@');
+  assert.ok(html.includes('Space+Mono'));
+  assert.ok(html.includes('musicposter.shop'));
+});

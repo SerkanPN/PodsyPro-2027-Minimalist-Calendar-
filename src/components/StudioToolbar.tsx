@@ -1,27 +1,16 @@
 import React from 'react';
 import {
-  AlignCenterHorizontal,
-  AlignCenterVertical,
-  AlignEndHorizontal,
-  AlignEndVertical,
-  AlignHorizontalDistributeCenter,
-  AlignStartHorizontal,
-  AlignStartVertical,
-  AlignVerticalDistributeCenter,
   ChevronLeft,
   ChevronRight,
   Grid3X3,
-  HelpCircle,
-  Lock,
   Magnet,
   Redo2,
   Ruler,
   Undo2,
-  Unlock,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { AlignMode, CalendarMode, DistributeAxis } from '../types/studio';
+import type { CalendarMode } from '../types/studio';
 import { UI_MONTH_NAMES_EN } from '../utils/calendarMath';
 
 interface StudioToolbarProps {
@@ -29,12 +18,9 @@ interface StudioToolbarProps {
   selectedMonth: number;
   calendarMode?: CalendarMode;
   onSwitchCalendarMode?: (mode: CalendarMode) => void;
-  selectedCount: number;
-  alignTarget: 'canvas' | 'selection';
   snapEnabled: boolean;
   gridVisible: boolean;
   rulersVisible?: boolean;
-  anySelectedLocked: boolean;
   zoomMode: 'fit' | number;
   canUndo: boolean;
   canRedo: boolean;
@@ -45,14 +31,9 @@ interface StudioToolbarProps {
   onNextMonth: () => void;
   onUndo: () => void;
   onRedo: () => void;
-  onChangeAlignTarget: (t: 'canvas' | 'selection') => void;
-  onAlign: (mode: AlignMode) => void;
-  onDistribute: (axis: DistributeAxis) => void;
   onToggleSnap: () => void;
   onToggleGrid: () => void;
   onToggleRulers?: () => void;
-  onOpenShortcuts?: () => void;
-  onToggleSelectedLock: () => void;
   onChangeZoom: (z: 'fit' | number) => void;
 }
 
@@ -61,12 +42,9 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   selectedMonth,
   calendarMode = 'monthly',
   onSwitchCalendarMode,
-  selectedCount,
-  alignTarget,
   snapEnabled,
   gridVisible,
   rulersVisible = false,
-  anySelectedLocked,
   zoomMode,
   canUndo,
   canRedo,
@@ -77,23 +55,15 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   onNextMonth,
   onUndo,
   onRedo,
-  onChangeAlignTarget,
-  onAlign,
-  onDistribute,
   onToggleSnap,
   onToggleGrid,
   onToggleRulers,
-  onOpenShortcuts,
-  onToggleSelectedLock,
   onChangeZoom,
 }) => {
-  const alignDisabled = selectedCount === 0;
-  const distDisabled = alignTarget === 'canvas' ? selectedCount === 0 : selectedCount < 3;
-
   return (
-    <div className="min-h-10 shrink-0 px-2 py-1.5 border-b border-neutral-800 bg-neutral-900 flex flex-wrap items-center justify-between gap-1.5">
-      {/* Left: Undo/Redo & History Scrubber Slider & Month Nav */}
-      <div className="flex items-center gap-1.5 shrink-0">
+    <div className="min-h-10 shrink-0 px-2.5 py-1.5 border-b border-neutral-800 bg-neutral-900 flex flex-wrap items-center justify-between gap-2">
+      {/* Left: Document & History Controls */}
+      <div className="flex flex-wrap items-center gap-1.5">
         <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg p-0.5">
           <button
             type="button"
@@ -117,10 +87,9 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
           </button>
         </div>
 
-        {/* Visual History Slider / Scrubber */}
         {onScrubHistory && (
           <div
-            className="hidden sm:flex items-center gap-1 px-1.5 py-0.5 rounded-lg border border-neutral-700 bg-neutral-800/80 text-[10px] text-neutral-300"
+            className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded-lg border border-neutral-700 bg-neutral-800/80 text-[10px] text-neutral-300"
             title={`History Timeline: Step ${historyStep + 1} of ${Math.max(1, historyTotal)} (Drag slider to scrub history)`}
           >
             <span className="font-mono tabular-nums text-neutral-400">
@@ -134,7 +103,7 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
               disabled={historyTotal <= 1}
               onChange={(e) => onScrubHistory(Number(e.target.value))}
               aria-label="History scrubber slider"
-              className="w-14 md:w-18 accent-blue-500 cursor-pointer disabled:opacity-30 h-1.5"
+              className="w-16 accent-blue-500 cursor-pointer disabled:opacity-30 h-1.5"
             />
           </div>
         )}
@@ -186,7 +155,7 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
           </button>
           <span
             data-testid="active-month-label"
-            className="text-[11px] font-semibold text-neutral-100 px-1 min-w-[88px] text-center tabular-nums whitespace-nowrap"
+            className="text-[11px] font-semibold text-neutral-100 px-1.5 min-w-[92px] text-center tabular-nums whitespace-nowrap"
           >
             {calendarMode === 'yearly'
               ? `${year} (All 12)`
@@ -204,135 +173,15 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
         </div>
       </div>
 
-      {/* Center: Align & Distribute Tools */}
-      <div className="flex items-center gap-1 shrink-0">
-        <div
-          className="flex items-center rounded-lg bg-neutral-800 p-0.5 text-[11px]"
-          role="group"
-          aria-label="Alignment Target"
-        >
-          <button
-            type="button"
-            onClick={() => onChangeAlignTarget('canvas')}
-            title="Align to Canvas"
-            className={`px-1.5 py-0.5 rounded-md whitespace-nowrap transition-colors ${
-              alignTarget === 'canvas'
-                ? 'bg-neutral-700 text-neutral-100 font-medium shadow-xs'
-                : 'text-neutral-400 hover:text-neutral-200'
-            }`}
-          >
-            Canvas
-          </button>
-          <button
-            type="button"
-            onClick={() => onChangeAlignTarget('selection')}
-            disabled={selectedCount < 2}
-            title="Align to Selection (2+ layers)"
-            className={`px-1.5 py-0.5 rounded-md whitespace-nowrap transition-colors disabled:opacity-40 ${
-              alignTarget === 'selection'
-                ? 'bg-neutral-700 text-neutral-100 font-medium shadow-xs'
-                : 'text-neutral-400 hover:text-neutral-200'
-            }`}
-          >
-            Selection
-          </button>
-        </div>
-
-        <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg p-0.5">
-          <button
-            type="button"
-            disabled={alignDisabled}
-            onClick={() => onAlign('left')}
-            aria-label="Align left"
-            title="Align Left"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignStartVertical className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={alignDisabled}
-            onClick={() => onAlign('centerX')}
-            aria-label="Center horizontally"
-            title="Center Horizontally (Shortcut: H)"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignCenterVertical className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={alignDisabled}
-            onClick={() => onAlign('right')}
-            aria-label="Align right"
-            title="Align Right"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignEndVertical className="w-3.5 h-3.5" />
-          </button>
-          <span className="w-px h-3.5 bg-neutral-700 mx-0.5" />
-          <button
-            type="button"
-            disabled={alignDisabled}
-            onClick={() => onAlign('top')}
-            aria-label="Align top"
-            title="Align Top"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignStartHorizontal className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={alignDisabled}
-            onClick={() => onAlign('centerY')}
-            aria-label="Center vertically"
-            title="Center Vertically (Shortcut: V)"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignCenterHorizontal className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={alignDisabled}
-            onClick={() => onAlign('bottom')}
-            aria-label="Align bottom"
-            title="Align Bottom"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignEndHorizontal className="w-3.5 h-3.5" />
-          </button>
-          <span className="w-px h-3.5 bg-neutral-700 mx-0.5" />
-          <button
-            type="button"
-            disabled={distDisabled}
-            onClick={() => onDistribute('horizontal')}
-            aria-label="Distribute horizontally"
-            title="Distribute Horizontally (3+ layers)"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignHorizontalDistributeCenter className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            disabled={distDisabled}
-            onClick={() => onDistribute('vertical')}
-            aria-label="Distribute vertically"
-            title="Distribute Vertically (3+ layers)"
-            className="p-1 rounded hover:bg-neutral-800 text-neutral-300 disabled:opacity-30"
-          >
-            <AlignVerticalDistributeCenter className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
-
-      {/* Right: Grid, Lock, Snap & Zoom */}
-      <div className="flex items-center gap-1 shrink-0">
+      {/* Right: View Toggles & Zoom */}
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
           onClick={onToggleGrid}
           aria-pressed={gridVisible}
           aria-label="Toggle grid visibility"
           title="Toggle Calendar Grid (Shortcut: G)"
-          className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
             gridVisible
               ? 'border-blue-500 bg-blue-950/50 text-blue-400'
               : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
@@ -344,32 +193,11 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
 
         <button
           type="button"
-          disabled={selectedCount === 0}
-          onClick={onToggleSelectedLock}
-          aria-pressed={anySelectedLocked}
-          aria-label="Lock or unlock selected layers"
-          title="Lock / Unlock Selected (Shortcut: L)"
-          className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors disabled:opacity-30 ${
-            anySelectedLocked
-              ? 'border-amber-500 bg-amber-950/40 text-amber-400'
-              : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
-          }`}
-        >
-          {anySelectedLocked ? (
-            <Lock className="w-3 h-3" />
-          ) : (
-            <Unlock className="w-3 h-3" />
-          )}
-          <span>Lock</span>
-        </button>
-
-        <button
-          type="button"
           onClick={onToggleSnap}
           aria-pressed={snapEnabled}
           aria-label="Snap guides"
           title="Magnetic Alignment Guides"
-          className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
+          className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
             snapEnabled
               ? 'border-blue-500 bg-blue-950/50 text-blue-400'
               : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
@@ -386,7 +214,7 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
             aria-pressed={rulersVisible}
             aria-label="Toggle inch rulers"
             title="Toggle Inch Rulers Overlay (Shortcut: R)"
-            className={`flex items-center gap-1 px-1.5 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] font-medium whitespace-nowrap transition-colors ${
               rulersVisible
                 ? 'border-blue-500 bg-blue-950/50 text-blue-400'
                 : 'border-neutral-700 text-neutral-400 hover:text-neutral-200'
@@ -429,18 +257,6 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
             <ZoomIn className="w-3.5 h-3.5" />
           </button>
         </div>
-
-        {onOpenShortcuts && (
-          <button
-            type="button"
-            onClick={onOpenShortcuts}
-            aria-label="Keyboard shortcuts help"
-            title="Keyboard Shortcuts (?)"
-            className="p-1 rounded-lg border border-neutral-700 text-neutral-400 hover:text-neutral-100 hover:bg-neutral-800"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-          </button>
-        )}
       </div>
     </div>
   );

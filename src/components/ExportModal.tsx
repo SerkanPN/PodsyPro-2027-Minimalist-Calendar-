@@ -23,6 +23,7 @@ import {
   exportCalendarPdf,
   exportMonthJpeg,
   exportMonthPng,
+  exportSingleHtml,
   generateMonthSvg,
   triggerDownload,
 } from '../utils/exportEngine';
@@ -47,7 +48,7 @@ interface ExportModalProps {
   onUpdateState?: (patch: Partial<StudioState>) => void;
 }
 
-type ExportFormat = 'png' | 'jpeg' | 'pdf' | 'svg';
+type ExportFormat = 'png' | 'jpeg' | 'pdf' | 'svg' | 'html';
 type ExportScope = 'current' | 'selected' | 'all';
 type ModalTab = 'export' | 'listing';
 
@@ -314,6 +315,17 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             ? `podsypro-${state.year}-${monthSlug}-40in-${dpi}dpi.pdf`
             : `podsypro-${state.year}-${targetMonthIndices.length}-months-40in-${dpi}dpi.pdf`;
         triggerDownload(blob, name);
+      } else if (format === 'html') {
+        const html = await exportSingleHtml(state, targetMonthIndices, dpi, printOptions, setProgress);
+        const htmlName = isYearly
+          ? `podsypro-${state.year}-12-months-single-page.html`
+          : targetMonthIndices.length === 1
+          ? `podsypro-${state.year}-${UI_MONTH_NAMES_EN[targetMonthIndices[0]].toLowerCase()}.html`
+          : `podsypro-${state.year}-${targetMonthIndices.length}-months.html`;
+        triggerDownload(
+          new Blob([html], { type: 'text/html;charset=utf-8' }),
+          htmlName
+        );
       }
 
       if (includeSpecText) {
@@ -453,6 +465,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   <span className="font-mono text-neutral-200">
                     {format === 'svg'
                       ? 'Vector'
+                      : format === 'html'
+                      ? 'Exact HTML'
                       : `${dims.widthPx.toLocaleString()}×${dims.heightPx.toLocaleString()}`}
                   </span>
                 </div>
@@ -462,18 +476,19 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             {/* Right Column: Tab Content */}
             {modalTab === 'export' ? (
               <div className="flex-1 w-full space-y-3.5">
-                {/* File Format Selection (PNG, JPEG, PDF, SVG) */}
+                {/* File Format Selection (PNG, JPEG, PDF, SVG, HTML) */}
                 <div>
                   <span className="text-xs font-semibold text-neutral-300 block mb-1.5">
                     File Format
                   </span>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                     {(
                       [
                         { id: 'png', title: 'PNG', sub: `${dpi} DPI Lossless`, icon: FileImage },
                         { id: 'jpeg', title: 'JPEG', sub: `${dpi} DPI Press`, icon: FileImage },
                         { id: 'pdf', title: 'PDF', sub: 'Multi-page 40"', icon: FileText },
                         { id: 'svg', title: 'SVG', sub: 'Vector 40"', icon: FileCode2 },
+                        { id: 'html', title: 'HTML', sub: 'Single Page', icon: FileCode2 },
                       ] as const
                     ).map(({ id, title, sub, icon: Icon }) => (
                       <button
@@ -538,7 +553,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         setDpi(v);
                         updateListingSetting('dpi', v);
                       }}
-                      disabled={format === 'svg'}
+                      disabled={format === 'svg' || format === 'html'}
                       className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100 disabled:opacity-50"
                     >
                       <option value={300}>300 DPI — Print Master (40&quot;+)</option>
@@ -881,7 +896,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
             {exporting
               ? 'Generating...'
               : `Download ${format.toUpperCase()} (${
-                  format === 'svg' ? 'Vector' : `${dpi} DPI`
+                  format === 'svg'
+                    ? 'Vector'
+                    : format === 'html'
+                    ? 'Exact Preview'
+                    : `${dpi} DPI`
                 })`}
           </button>
         </div>

@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ChevronDown,
   Download,
+  FolderKanban,
   FolderOpen,
   Grid,
   HelpCircle,
@@ -180,15 +182,35 @@ export default function App() {
   const [specialDaysOpen, setSpecialDaysOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const [sessionSnapshots, setSessionSnapshots] = useState<SessionSnapshot[]>(() =>
     loadSessionSnapshots()
   );
   const commitVersionRef = useRef<number>(0);
   const projectFileInputRef = useRef<HTMLInputElement>(null);
+  const projectMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.documentElement.classList.add('dark');
   }, []);
+
+  useEffect(() => {
+    if (!projectMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      if (projectMenuRef.current && !projectMenuRef.current.contains(e.target as Node)) {
+        setProjectMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setProjectMenuOpen(false);
+    };
+    window.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [projectMenuOpen]);
 
   useEffect(() => {
     ensureFontLoaded('Dela Gothic One');
@@ -1136,20 +1158,20 @@ export default function App() {
   const gridVisible = currentMonth.layers
     .filter((l) => l.kind === 'calendarGrid' || l.kind === 'yearlyGrid')
     .some((l) => l.visible);
-  const anySelectedLocked = selectedLayers.some((l) => l.locked);
 
   return (
     <div className="h-screen w-screen overflow-hidden flex flex-col bg-neutral-950 text-neutral-100">
-      {/* Top Bar */}
-      <header className="no-print min-h-12 lg:h-13 shrink-0 px-2 sm:px-3 lg:px-5 border-b border-neutral-800 bg-neutral-900 flex items-center justify-between gap-1.5 sm:gap-2 lg:gap-6">
-        {/* Zone 1: Brand wordmark */}
-        <div className="text-[11px] sm:text-sm lg:text-base font-bold tracking-tight text-neutral-100 whitespace-nowrap shrink-0">
-          <span className="sm:hidden">PodsyPro</span>
-          <span className="hidden sm:inline">PodsyPro 2027 Calendar Minimal</span>
+      {/* Top Bar: Strict 3-zone header — Export always visible on all widths */}
+      <header className="no-print h-12 shrink-0 px-2.5 sm:px-3.5 lg:px-5 border-b border-neutral-800 bg-neutral-900 flex items-center justify-between gap-2 lg:gap-4">
+        {/* Zone 1: Compact Brand Wordmark */}
+        <div className="min-w-0 shrink font-bold tracking-tight text-neutral-100 whitespace-nowrap truncate">
+          <span className="sm:hidden text-xs">PodsyPro</span>
+          <span className="hidden sm:inline xl:hidden text-sm">PodsyPro 2027</span>
+          <span className="hidden xl:inline text-sm">PodsyPro 2027 Calendar Minimal</span>
         </div>
 
-        {/* Zone 2: Navigation Links + Print Spec */}
-        <nav className="flex items-center gap-2 sm:gap-4 lg:gap-6 text-[11px] sm:text-xs font-medium shrink-0">
+        {/* Zone 2: View Switcher + Optional Print Spec */}
+        <nav className="flex items-center gap-2.5 sm:gap-4 lg:gap-5 text-xs font-medium shrink-0">
           <button
             type="button"
             onClick={() => updateStateLive((p) => ({ ...p, viewMode: 'editor' }))}
@@ -1184,17 +1206,14 @@ export default function App() {
                 : 'border-transparent text-neutral-400 hover:text-neutral-200'
             }`}
           >
-            <Sparkles className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-blue-400" />
+            <Sparkles className="w-3.5 h-3.5 text-blue-400" />
             <span className="sm:hidden">Mockups</span>
             <span className="hidden sm:inline">Mockup Studio</span>
-            <span className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded-full bg-blue-950/80 border border-blue-700/60 text-blue-300 font-mono">
-              {MOCKUP_DEFINITIONS.length} Ready
-            </span>
           </button>
 
           <div
             data-testid="print-spec-summary"
-            className="hidden lg:flex items-center gap-2 text-xs text-neutral-400 tabular-nums whitespace-nowrap shrink-0"
+            className="hidden xl:flex items-center gap-2 text-xs text-neutral-400 tabular-nums whitespace-nowrap shrink-0 pl-2 border-l border-neutral-800"
           >
             <span>{state.year}</span>
             <span aria-hidden="true">·</span>
@@ -1212,8 +1231,8 @@ export default function App() {
           </div>
         </nav>
 
-        {/* Zone 3: Project Save/Open, Help & Export */}
-        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+        {/* Zone 3: Consolidated Project Menu & Always-Visible Export */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
           <input
             ref={projectFileInputRef}
             type="file"
@@ -1225,52 +1244,89 @@ export default function App() {
               e.target.value = '';
             }}
           />
+
+          <div ref={projectMenuRef} className="relative">
+            <button
+              type="button"
+              data-testid="project-menu-btn"
+              aria-expanded={projectMenuOpen}
+              aria-haspopup="menu"
+              onClick={() => setProjectMenuOpen((v) => !v)}
+              className="flex items-center gap-1 px-2 sm:px-2.5 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/90 hover:bg-neutral-800 text-neutral-200 text-xs font-medium whitespace-nowrap transition-colors"
+            >
+              <FolderKanban className="w-3.5 h-3.5 text-neutral-400" />
+              <span className="hidden sm:inline">Project</span>
+              <ChevronDown className="w-3 h-3 text-neutral-400" />
+            </button>
+
+            {projectMenuOpen && (
+              <div
+                role="menu"
+                className="absolute right-0 mt-1.5 w-56 rounded-xl border border-neutral-700 bg-neutral-900 shadow-2xl p-1.5 z-50 space-y-0.5 text-xs"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProjectMenuOpen(false);
+                    projectFileInputRef.current?.click();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-200 hover:bg-neutral-800"
+                >
+                  <FolderOpen className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>Open Project (.json)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProjectMenuOpen(false);
+                    handleSaveProjectJson();
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-200 hover:bg-neutral-800"
+                >
+                  <Save className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>Save Project (.json)</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProjectMenuOpen(false);
+                    setRecoveryOpen(true);
+                  }}
+                  className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-200 hover:bg-neutral-800"
+                >
+                  <span className="flex items-center gap-2">
+                    <History className="w-3.5 h-3.5 text-blue-400" />
+                    <span>Session Recovery</span>
+                  </span>
+                  <span className="text-[10px] font-mono tabular-nums text-blue-300">
+                    {sessionSnapshots.length}/5
+                  </span>
+                </button>
+                <div className="my-1 border-t border-neutral-800" />
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    setProjectMenuOpen(false);
+                    setShortcutsOpen(true);
+                  }}
+                  className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left text-neutral-200 hover:bg-neutral-800"
+                >
+                  <HelpCircle className="w-3.5 h-3.5 text-neutral-400" />
+                  <span>Keyboard Shortcuts (?)</span>
+                </button>
+              </div>
+            )}
+          </div>
+
           <button
             type="button"
-            onClick={() => projectFileInputRef.current?.click()}
-            title="Open Project (.json)"
-            aria-label="Open project JSON file"
-            className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-medium whitespace-nowrap"
-          >
-            <FolderOpen className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Open</span>
-          </button>
-          <button
-            type="button"
-            onClick={handleSaveProjectJson}
-            title="Save Project (.json)"
-            aria-label="Save project JSON file"
-            className="hidden sm:flex items-center gap-1 px-2 py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-medium whitespace-nowrap"
-          >
-            <Save className="w-3.5 h-3.5" />
-            <span className="hidden xl:inline">Save</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setRecoveryOpen(true)}
-            title="Session Recovery (Last 5 Saved States)"
-            aria-label="Session Recovery (Last 5 States)"
-            className="flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-medium whitespace-nowrap"
-          >
-            <History className="w-3.5 h-3.5 text-blue-400" />
-            <span className="hidden xl:inline">Recovery</span>
-            <span className="text-[10px] font-mono tabular-nums text-blue-300">
-              {sessionSnapshots.length}/5
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setShortcutsOpen(true)}
-            title="Keyboard Shortcuts (?)"
-            aria-label="Open keyboard shortcuts"
-            className="p-1 sm:p-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white"
-          >
-            <HelpCircle className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
+            data-testid="header-export-btn"
             onClick={() => setExportOpen(true)}
-            className="flex items-center gap-1 px-2 sm:px-3 lg:px-4 py-1 sm:py-1.5 lg:py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-[11px] sm:text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
+            className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold whitespace-nowrap shrink-0 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             <span>Export</span>
@@ -1428,12 +1484,9 @@ export default function App() {
                   selectedMonth={state.selectedMonth}
                   calendarMode={state.calendarMode ?? 'monthly'}
                   onSwitchCalendarMode={handleSwitchCalendarMode}
-                  selectedCount={selectedLayerIds.length}
-                  alignTarget={alignTarget}
                   snapEnabled={state.snapEnabled}
                   gridVisible={gridVisible}
                   rulersVisible={!!state.showRulers}
-                  anySelectedLocked={anySelectedLocked}
                   zoomMode={zoomMode}
                   canUndo={history.length > 0}
                   canRedo={redoStack.length > 0}
@@ -1454,24 +1507,6 @@ export default function App() {
                   }
                   onUndo={handleUndo}
                   onRedo={handleRedo}
-                  onChangeAlignTarget={setAlignTarget}
-                  onAlign={(mode: AlignMode) =>
-                    setSystemicLayers(
-                      alignLayers(
-                        currentMonth.layers,
-                        selectedLayerIds,
-                        mode,
-                        alignTarget
-                      ),
-                      true
-                    )
-                  }
-                  onDistribute={(axis: DistributeAxis) =>
-                    setSystemicLayers(
-                      distributeLayers(currentMonth.layers, selectedLayerIds, axis),
-                      true
-                    )
-                  }
                   onToggleSnap={() =>
                     updateStateLive((prev) => ({
                       ...prev,
@@ -1485,8 +1520,6 @@ export default function App() {
                       showRulers: !prev.showRulers,
                     }))
                   }
-                  onOpenShortcuts={() => setShortcutsOpen(true)}
-                  onToggleSelectedLock={handleToggleLockShortcut}
                   onChangeZoom={setZoomMode}
                 />
               </div>
@@ -1499,18 +1532,6 @@ export default function App() {
                   onSelectLayers={setSelectedLayerIds}
                   onUpdateLayersLive={(layers) => setSystemicLayers(layers, false)}
                   onCommitLayers={commitSystemicDrag}
-                  onReorderLayer={(id, dir) =>
-                    setSystemicLayers(
-                      reorderLayer(currentMonth.layers, id, dir),
-                      true
-                    )
-                  }
-                  onToggleLock={(id) => {
-                    const target = currentMonth.layers.find((l) => l.id === id);
-                    if (target) handleUpdateLayer(id, { locked: !target.locked });
-                  }}
-                  onDuplicateLayer={handleDuplicateLayer}
-                  onDeleteLayer={handleDeleteLayer}
                   onChangeZoom={setZoomMode}
                   onUpdateDayNote={(day, text) =>
                     commitState((prev) => ({
@@ -1567,6 +1588,31 @@ export default function App() {
               allLayers={currentMonth.layers}
               selectedLayers={selectedLayers}
               currentTheme={currentMonth.theme}
+              alignTarget={alignTarget}
+              onChangeAlignTarget={setAlignTarget}
+              onAlign={(mode: AlignMode) =>
+                setSystemicLayers(
+                  alignLayers(
+                    currentMonth.layers,
+                    selectedLayerIds,
+                    mode,
+                    alignTarget
+                  ),
+                  true
+                )
+              }
+              onDistribute={(axis: DistributeAxis) =>
+                setSystemicLayers(
+                  distributeLayers(
+                    currentMonth.layers,
+                    selectedLayerIds,
+                    axis,
+                    alignTarget
+                  ),
+                  true
+                )
+              }
+              onDuplicateLayer={handleDuplicateLayer}
               onUpdateLayer={handleUpdateLayer}
               onCommitLayers={(layers) => setSystemicLayers(layers, true)}
               onDeleteLayer={handleDeleteLayer}
@@ -1699,6 +1745,31 @@ export default function App() {
                   allLayers={currentMonth.layers}
                   selectedLayers={selectedLayers}
                   currentTheme={currentMonth.theme}
+                  alignTarget={alignTarget}
+                  onChangeAlignTarget={setAlignTarget}
+                  onAlign={(mode: AlignMode) =>
+                    setSystemicLayers(
+                      alignLayers(
+                        currentMonth.layers,
+                        selectedLayerIds,
+                        mode,
+                        alignTarget
+                      ),
+                      true
+                    )
+                  }
+                  onDistribute={(axis: DistributeAxis) =>
+                    setSystemicLayers(
+                      distributeLayers(
+                        currentMonth.layers,
+                        selectedLayerIds,
+                        axis,
+                        alignTarget
+                      ),
+                      true
+                    )
+                  }
+                  onDuplicateLayer={handleDuplicateLayer}
                   onUpdateLayer={handleUpdateLayer}
                   onCommitLayers={(layers) => setSystemicLayers(layers, true)}
                   onDeleteLayer={handleDeleteLayer}

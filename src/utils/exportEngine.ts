@@ -19,7 +19,13 @@ import {
   getWeekdayLabels,
 } from './calendarMath';
 import { computePrintDimensions } from './dimensions';
-import { buildGoogleFontsUrl, ensureFontLoaded, getFontCssStack, STUDIO_FONTS } from './fonts';
+import {
+  buildGoogleFontsUrl,
+  ensureFontLoaded,
+  getFontCssStack,
+  STUDIO_FONTS,
+  type FontOption,
+} from './fonts';
 import { BRAND_FOOTER_TEXT, resolveYearlyGridColumns } from './layoutEngine';
 import { encodeStripedPng } from './pngEncoder';
 import { getStickerById, stickerToDataUri } from './stickers';
@@ -147,6 +153,10 @@ async function preloadMonthFontsAndImages(monthData: MonthData): Promise<Map<str
     }
   }
 
+  if (typeof document === 'undefined') {
+    return new Map<string, HTMLImageElement>();
+  }
+
   await Promise.all(Array.from(fontFamilies).map((f) => ensureFontLoaded(f)));
   try {
     await document.fonts.ready;
@@ -162,6 +172,62 @@ async function preloadMonthFontsAndImages(monthData: MonthData): Promise<Map<str
     })
   );
   return imageMap;
+}
+
+function getSafeFontOption(family: string): FontOption {
+  return (
+    STUDIO_FONTS.find((o) => o.family === family) ?? {
+      family,
+      category: 'Heavy Display',
+      weights: [400, 600, 700],
+      fallback: 'sans-serif',
+      sample: '',
+    }
+  );
+}
+
+export function collectUsedFontOptions(
+  state: StudioState,
+  monthIndices: number[]
+): FontOption[] {
+  const usedFamilies = new Set<string>(['Plus Jakarta Sans']);
+  if (state.showWeekNumbers) usedFamilies.add('JetBrains Mono');
+
+  for (const mIdx of monthIndices) {
+    const monthData = state.months[mIdx];
+    if (!monthData) continue;
+    for (const l of monthData.layers) {
+      if (!l.visible) continue;
+      if (l.fontFamily) usedFamilies.add(l.fontFamily);
+      if (l.yearlyMonthTitleFontFamily) usedFamilies.add(l.yearlyMonthTitleFontFamily);
+    }
+  }
+
+  return Array.from(usedFamilies).map(getSafeFontOption);
+}
+
+export function buildExportGoogleFontUrls(fontOpts: FontOption[], language?: StudioState['language']): string[] {
+  const urls: string[] = [];
+  const chunkSize = 15;
+  for (let i = 0; i < fontOpts.length; i += chunkSize) {
+    const slice = fontOpts.slice(i, i + chunkSize);
+    if (slice.length > 0) urls.push(buildGoogleFontsUrl(slice));
+  }
+  const scriptFamilies: string[] = ['Noto Sans'];
+  if (language === 'ja') scriptFamilies.push('Noto Sans JP');
+  else if (language === 'ko') scriptFamilies.push('Noto Sans KR');
+  else if (language === 'zh') scriptFamilies.push('Noto Sans SC');
+  else if (language === 'th') scriptFamilies.push('Noto Sans Thai');
+  else if (language === 'hi') scriptFamilies.push('Noto Sans Devanagari');
+  else if (language === 'ar') scriptFamilies.push('Noto Sans Arabic');
+  else if (language === 'he') scriptFamilies.push('Noto Sans Hebrew');
+  else if (language === 'bn') scriptFamilies.push('Noto Sans Bengali');
+
+  const scriptQuery = scriptFamilies
+    .map((f) => `family=${f.replace(/ /g, '+')}:wght@400;600;700`)
+    .join('&');
+  urls.push(`https://fonts.googleapis.com/css2?${scriptQuery}&display=swap`);
+  return urls;
 }
 
 /**
@@ -858,23 +924,25 @@ export async function generateMonthSvg(
 
   await preloadMonthFontsAndImages(monthData);
 
-  // Measure text helper for monthTitle auto-fit and holiday wrapping
-  const measureCanvas = document.createElement('canvas');
-  const mctx = measureCanvas.getContext('2d')!;
+  // Measure text helper for monthTitle auto-fit and holiday wrapping (safe in browser & Node tests)
+  const measureCtx: Pick<CanvasRenderingContext2D, 'font' | 'measureText'> =
+    typeof document !== 'undefined'
+      ? document.createElement('canvas').getContext('2d')!
+      : {
+          font: '400 16px sans-serif',
+          measureText: (txt: string) => {
+            const m = /(\d+(?:\.\d+)?)px/.exec(measureCtx.font);
+            const px = m ? Number(m[1]) : 16;
+            return { width: txt.length * px * 0.6 } as TextMetrics;
+          },
+        };
 
-  const usedFamilies = new Set<string>();
-  monthData.layers.forEach((l) => {
-    if (l.visible && l.fontFamily) usedFamilies.add(l.fontFamily);
-  });
-  const fontOpts = Array.from(usedFamilies)
-    .map((f) => STUDIO_FONTS.find((o) => o.family === f))
-    .filter((o): o is NonNullable<typeof o> => Boolean(o));
-  const googleCssUrl = fontOpts.length > 0 ? buildGoogleFontsUrl(fontOpts) : '';
+  const fontOpts = collectUsedFontOptions(state, [monthIndex]);
+  const fontUrls = buildExportGoogleFontUrls(fontOpts, state.language);
 
-  const defs: string[] = [];
-  if (googleCssUrl) {
-    defs.push(`<style>@import url('${escapeXml(googleCssUrl)}');</style>`);
-  }
+  const defs: string[] = fontUrls.map(
+    (u) => `<style>@import url('${escapeXml(u)}');</style>`
+  );
   if (monthData.background.imageBlur > 0) {
     const stdDev = ((monthData.background.imageBlur / 1000) * shortest) / 2;
     defs.push(
@@ -987,8 +1055,8 @@ export async function generateMonthSvg(
     if (layer.kind === 'monthTitle') {
       const text = getMonthTitleText(layer, state, monthIndex);
       const baseSize = lh * 0.92 * (layer.fontSizeScale || 1);
-      mctx.font = `${layer.fontWeight || 400} ${baseSize}px ${fontStack}`;
-      const measured = Math.max(1, mctx.measureText(text).width);
+      measureCtx.font = `${layer.fontWeight || 400} ${baseSize}px ${fontStack}`;
+      const measured = Math.max(1, measureCtx.measureText(text).width);
       const sx = layer.autoFitWidth !== false ? Math.min(1, lw / measured) : 1;
       const anchor =
         layer.textAlign === 'center'
@@ -1009,7 +1077,9 @@ export async function generateMonthSvg(
           1
         )}" font-family="${escapeXml(fontStack)}" font-size="${baseSize.toFixed(
           1
-        )}" font-weight="${layer.fontWeight || 400}" fill="${escapeXml(
+        )}" font-weight="${layer.fontWeight || 400}" letter-spacing="${
+          layer.letterSpacing
+        }em" fill="${escapeXml(
           layer.color
         )}" text-anchor="${anchor}">${escapeXml(text)}</text></g>`
       );
@@ -1053,9 +1123,9 @@ export async function generateMonthSvg(
             fontStack
           )}" font-size="${fontSize.toFixed(1)}" font-weight="${
             layer.fontWeight || 400
-          }" fill="${escapeXml(layer.color)}" text-anchor="middle">${escapeXml(
-            label
-          )}</text>`
+          }" letter-spacing="${layer.letterSpacing}em" fill="${escapeXml(
+            layer.color
+          )}" text-anchor="middle">${escapeXml(label)}</text>`
         );
       }
     } else if (layer.kind === 'miniCalendar') {
@@ -1186,8 +1256,8 @@ export async function generateMonthSvg(
         if (layer.showMoons !== false) {
           const moon = getMoonPhaseAt(state.year, monthIndex, d);
           if (moon >= 0) {
-            mctx.font = `700 ${dayFontSize}px ${fontStack}`;
-            const numW = mctx.measureText(String(d)).width;
+            measureCtx.font = `700 ${dayFontSize}px ${fontStack}`;
+            const numW = measureCtx.measureText(String(d)).width;
             const r = dayFontSize * 0.38;
             const mx = cx + pad + numW + r * 1.9;
             const my = cy + pad + dayFontSize * 0.48;
@@ -1264,8 +1334,12 @@ export async function generateMonthSvg(
         if (note) {
           const noteColor =
             customDay && !rawNote && customDay.color ? customDay.color : layer.color;
-          mctx.font = `600 ${noteFontSize}px ${fontStack}`;
-          const lines = wrapTextLines(mctx, note, colW - pad * 2);
+          measureCtx.font = `600 ${noteFontSize}px ${fontStack}`;
+          const lines = wrapTextLines(
+            measureCtx as CanvasRenderingContext2D,
+            note,
+            colW - pad * 2
+          );
           const lineH = noteFontSize * 1.22;
           const startY = cy + pad + dayFontSize * 1.28;
           for (let li = 0; li < lines.length; li++) {
@@ -1440,9 +1514,13 @@ export async function generateMonthSvg(
       const raw = layer.customText ?? 'Custom Text';
       const content = applyTextTransform(raw, layer.textTransform);
       const fontSize = shortest * 0.032 * (layer.fontSizeScale || 1);
-      mctx.font = `${layer.fontWeight || 600} ${fontSize}px ${fontStack}`;
+      measureCtx.font = `${layer.fontWeight || 600} ${fontSize}px ${fontStack}`;
       const pad = ((layer.textPadding ?? 8) / 1000) * shortest;
-      const lines = wrapTextLines(mctx, content, Math.max(10, lw - pad * 2));
+      const lines = wrapTextLines(
+        measureCtx as CanvasRenderingContext2D,
+        content,
+        Math.max(10, lw - pad * 2)
+      );
       const lineH = fontSize * (layer.lineHeight || 1.25);
       const anchor =
         layer.textAlign === 'center'
@@ -1836,10 +1914,157 @@ export async function exportAllMonthsZip(
   return blob;
 }
 
+/**
+ * Exports 1 month, selected months, or all 12 months as a self-contained single HTML file
+ * embedding the exact vector SVGs and verified Google Fonts <link> stylesheets so it matches
+ * the live studio preview pixel-for-pixel in any browser.
+ */
+export async function exportSingleHtml(
+  state: StudioState,
+  monthIndices: number[],
+  dpi: number = 300,
+  printOptions?: ExportPrintOptions,
+  onProgress?: (pct: number) => void
+): Promise<string> {
+  const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
+  const safeIndices = monthIndices.length > 0 ? monthIndices : [state.selectedMonth];
+  const fontOpts = collectUsedFontOptions(state, safeIndices);
+  const fontUrls = buildExportGoogleFontUrls(fontOpts, state.language);
+
+  const fontLinksHtml = fontUrls
+    .map((u) => `  <link rel="stylesheet" href="${escapeXml(u)}" />`)
+    .join('\n');
+
+  const isYearly = state.calendarMode === 'yearly';
+  const sections: string[] = [];
+
+  for (let i = 0; i < safeIndices.length; i++) {
+    const mIdx = safeIndices[i];
+    const svgRaw = await generateMonthSvg(state, mIdx, dpi, printOptions);
+    // Strip XML prolog and inline @import inside SVG since <head> links load Google Fonts cleanly
+    const svgClean = svgRaw
+      .replace(/^<\?xml[^>]*>\s*/i, '')
+      .replace(/<style>@import url\([^)]+\);<\/style>\s*/g, '')
+      .replace(
+        /<svg /,
+        `<svg style="width:100%;height:auto;display:block;" `
+      );
+    const label = isYearly
+      ? `${state.year} All 12 Months`
+      : `${UI_MONTH_NAMES_EN[mIdx]} ${state.year}`;
+    sections.push(
+      `  <section class="calendar-sheet" data-month="${mIdx}" aria-label="${escapeXml(label)}">\n${svgClean}\n  </section>`
+    );
+    if (onProgress) onProgress(Math.round(((i + 1) / safeIndices.length) * 100));
+  }
+
+  const title = isYearly
+    ? `PodsyPro ${state.year} Single Page 12-Month Calendar`
+    : `PodsyPro ${state.year} Calendar Minimal (${safeIndices.length === 1 ? UI_MONTH_NAMES_EN[safeIndices[0]] : `${safeIndices.length} Months`})`;
+
+  return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>${escapeXml(title)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+${fontLinksHtml}
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #09090b;
+      color: #f4f4f5;
+      font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    }
+    .export-bar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 10px 18px;
+      background: rgba(17, 17, 20, 0.92);
+      border-bottom: 1px solid #27272e;
+      backdrop-filter: blur(8px);
+      font-size: 12px;
+    }
+    .export-bar-meta { color: #a1a1aa; font-variant-numeric: tabular-nums; }
+    .print-btn {
+      padding: 6px 14px;
+      border-radius: 7px;
+      border: none;
+      background: #2563eb;
+      color: #ffffff;
+      font-weight: 600;
+      font-size: 12px;
+      cursor: pointer;
+    }
+    .print-btn:hover { background: #1d4ed8; }
+    .sheets {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 28px;
+      padding: 24px 16px 40px;
+    }
+    .calendar-sheet {
+      width: min(92vw, ${dims.widthIn >= dims.heightIn ? '1080px' : '780px'});
+      aspect-ratio: ${dims.widthIn} / ${dims.heightIn};
+      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.55);
+      overflow: hidden;
+      background: #ffffff;
+    }
+    @page {
+      size: ${dims.widthIn}in ${dims.heightIn}in;
+      margin: 0;
+    }
+    @media print {
+      html, body { background: #ffffff; }
+      .export-bar { display: none !important; }
+      .sheets { padding: 0; gap: 0; display: block; }
+      .calendar-sheet {
+        width: 100%;
+        box-shadow: none;
+        page-break-after: always;
+        break-after: page;
+      }
+      .calendar-sheet:last-child {
+        page-break-after: auto;
+        break-after: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="export-bar">
+    <div>
+      <strong>${escapeXml(title)}</strong>
+      <span class="export-bar-meta"> · ${dims.widthIn}&quot; × ${dims.heightIn}&quot; · ${escapeXml(BRAND_FOOTER_TEXT)}</span>
+    </div>
+    <button type="button" class="print-btn" onclick="window.print()">Print / Save as PDF</button>
+  </div>
+  <main class="sheets">
+${sections.join('\n')}
+  </main>
+</body>
+</html>`;
+}
+
 export function triggerDownload(blob: Blob | string, filename: string): void {
+  const mime = filename.toLowerCase().endsWith('.html')
+    ? 'text/html;charset=utf-8'
+    : filename.toLowerCase().endsWith('.txt')
+    ? 'text/plain;charset=utf-8'
+    : 'image/svg+xml;charset=utf-8';
   const url =
     typeof blob === 'string'
-      ? URL.createObjectURL(new Blob([blob], { type: 'image/svg+xml;charset=utf-8' }))
+      ? URL.createObjectURL(new Blob([blob], { type: mime }))
       : URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -1,8 +1,20 @@
 import React, { useRef, useState } from 'react';
 import {
   AlignCenter,
+  AlignCenterHorizontal,
+  AlignCenterVertical,
+  AlignEndHorizontal,
+  AlignEndVertical,
+  AlignHorizontalDistributeCenter,
   AlignLeft,
   AlignRight,
+  AlignStartHorizontal,
+  AlignStartVertical,
+  AlignVerticalDistributeCenter,
+  Copy,
+  Crosshair,
+  FlipHorizontal2,
+  FlipVertical2,
   Lock,
   RotateCcw,
   RotateCw,
@@ -11,10 +23,12 @@ import {
   Upload,
 } from 'lucide-react';
 import type {
+  AlignMode,
   BlendMode,
   BoundingBox,
   CanvasLayer,
   ColorRole,
+  DistributeAxis,
   MonthTheme,
   StudioState,
 } from '../types/studio';
@@ -24,6 +38,10 @@ import {
   getHolidaysForYear,
 } from '../utils/calendarMath';
 import {
+  alignLayers,
+  centerLayersOnCanvas,
+  distributeLayers,
+  flipSelectedLayers,
   getGroupBounds,
   resizeGroupLayers,
   rotateGroupLayers,
@@ -39,6 +57,11 @@ interface InspectorPanelProps {
   allLayers: CanvasLayer[];
   selectedLayers: CanvasLayer[];
   currentTheme: MonthTheme;
+  alignTarget?: 'canvas' | 'selection';
+  onChangeAlignTarget?: (t: 'canvas' | 'selection') => void;
+  onAlign?: (mode: AlignMode) => void;
+  onDistribute?: (axis: DistributeAxis) => void;
+  onDuplicateLayer?: (id: string) => void;
   onUpdateLayer: (id: string, patch: Partial<CanvasLayer>) => void;
   onCommitLayers: (layers: CanvasLayer[]) => void;
   onDeleteLayer: (id: string) => void;
@@ -60,69 +83,197 @@ const BLEND_MODES: { value: BlendMode; label: string }[] = [
   { value: 'exclusion', label: 'Exclusion' },
 ];
 
-const OpacityHistogram: React.FC<{ layers: CanvasLayer[]; selectedIds: string[] }> = ({
-  layers,
+const ArrangeAlignSection: React.FC<{
+  allLayers: CanvasLayer[];
+  selectedIds: string[];
+  alignTarget: 'canvas' | 'selection';
+  onChangeAlignTarget?: (t: 'canvas' | 'selection') => void;
+  onAlign?: (mode: AlignMode) => void;
+  onDistribute?: (axis: DistributeAxis) => void;
+  onCommitLayers: (layers: CanvasLayer[]) => void;
+}> = ({
+  allLayers,
   selectedIds,
+  alignTarget,
+  onChangeAlignTarget,
+  onAlign,
+  onDistribute,
+  onCommitLayers,
 }) => {
-  const bins = [0, 0, 0, 0, 0]; // 0-20, 21-40, 41-60, 61-80, 81-100%
-  const target = layers.length > 1 ? layers : [];
-  target.forEach((l) => {
-    const pct = Math.max(0, Math.min(100, Math.round(l.opacity * 100)));
-    const idx = Math.min(4, Math.floor(pct / 20.01));
-    bins[idx] += 1;
-  });
-  const maxBin = Math.max(1, ...bins);
-  const binLabels = ['0–20%', '21–40%', '41–60%', '61–80%', '81–100%'];
-  const avgPct =
-    target.length > 0
-      ? Math.round((target.reduce((s, l) => s + l.opacity, 0) / target.length) * 100)
-      : 100;
+  const triggerAlign = (mode: AlignMode) => {
+    if (onAlign) {
+      onAlign(mode);
+    } else {
+      onCommitLayers(alignLayers(allLayers, selectedIds, mode, alignTarget));
+    }
+  };
+
+  const triggerDistribute = (axis: DistributeAxis) => {
+    if (onDistribute) {
+      onDistribute(axis);
+    } else {
+      onCommitLayers(distributeLayers(allLayers, selectedIds, axis, alignTarget));
+    }
+  };
+
+  const distDisabled = alignTarget === 'selection' && selectedIds.length < 3;
 
   return (
-    <div
-      data-testid="opacity-histogram"
-      className="p-2 rounded-lg border border-neutral-800 bg-neutral-950/70 space-y-1.5"
+    <section
+      aria-label="Arrange and Align"
+      className="pt-3 border-t border-neutral-800 space-y-2"
     >
-      <div className="flex items-center justify-between text-[10px]">
-        <span className="font-semibold text-neutral-400 uppercase tracking-wider">
-          Opacity Distribution ({target.length} {target.length === 1 ? 'layer' : 'layers'})
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-neutral-300">
+          Arrange &amp; Align
         </span>
-        <span className="font-mono text-blue-400">Avg {avgPct}%</span>
-      </div>
-      <div className="flex items-end gap-1 h-9 px-0.5">
-        {bins.map((count, i) => {
-          const heightPct = count > 0 ? Math.max(18, Math.round((count / maxBin) * 100)) : 8;
-          const hasSelectedInBin = target.some((l) => {
-            if (!selectedIds.includes(l.id)) return false;
-            const pct = Math.max(0, Math.min(100, Math.round(l.opacity * 100)));
-            return Math.min(4, Math.floor(pct / 20.01)) === i;
-          });
-          return (
-            <div
-              key={i}
-              title={`${binLabels[i]}: ${count} layer(s)`}
-              className="flex-1 flex flex-col items-center justify-end h-full"
+        {onChangeAlignTarget && (
+          <div
+            className="flex items-center rounded-md bg-neutral-800 p-0.5 border border-neutral-700 text-[10px]"
+            role="group"
+            aria-label="Alignment Target"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeAlignTarget('canvas')}
+              className={`px-1.5 py-0.5 rounded transition-colors ${
+                alignTarget === 'canvas'
+                  ? 'bg-neutral-700 text-neutral-100 font-semibold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
             >
-              <div
-                className={`w-full rounded-t-xs transition-all ${
-                  hasSelectedInBin
-                    ? 'bg-blue-500'
-                    : count > 0
-                    ? 'bg-neutral-600'
-                    : 'bg-neutral-800/70'
-                }`}
-                style={{ height: `${heightPct}%` }}
-              />
-            </div>
-          );
-        })}
+              Canvas
+            </button>
+            <button
+              type="button"
+              disabled={selectedIds.length < 2}
+              onClick={() => onChangeAlignTarget('selection')}
+              className={`px-1.5 py-0.5 rounded transition-colors disabled:opacity-40 ${
+                alignTarget === 'selection'
+                  ? 'bg-neutral-700 text-neutral-100 font-semibold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              Selection
+            </button>
+          </div>
+        )}
       </div>
-      <div className="flex justify-between text-[9px] font-mono text-neutral-500">
-        <span>0%</span>
-        <span>50%</span>
-        <span>100%</span>
+
+      {/* Horizontal & Vertical Alignment */}
+      <div className="grid grid-cols-6 gap-1">
+        <button
+          type="button"
+          onClick={() => triggerAlign('left')}
+          aria-label="Align left"
+          title="Align Left"
+          className="flex items-center justify-center py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+        >
+          <AlignStartVertical className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => triggerAlign('centerX')}
+          aria-label="Center horizontally"
+          title="Center Horizontally (H)"
+          className="flex items-center justify-center py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+        >
+          <AlignCenterVertical className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => triggerAlign('right')}
+          aria-label="Align right"
+          title="Align Right"
+          className="flex items-center justify-center py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+        >
+          <AlignEndVertical className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => triggerAlign('top')}
+          aria-label="Align top"
+          title="Align Top"
+          className="flex items-center justify-center py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+        >
+          <AlignStartHorizontal className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => triggerAlign('centerY')}
+          aria-label="Center vertically"
+          title="Center Vertically (V)"
+          className="flex items-center justify-center py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+        >
+          <AlignCenterHorizontal className="w-3.5 h-3.5" />
+        </button>
+        <button
+          type="button"
+          onClick={() => triggerAlign('bottom')}
+          aria-label="Align bottom"
+          title="Align Bottom"
+          className="flex items-center justify-center py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-neutral-300 hover:text-white"
+        >
+          <AlignEndHorizontal className="w-3.5 h-3.5" />
+        </button>
       </div>
-    </div>
+
+      {/* Center on Canvas, Flip & Distribute Evenly */}
+      <div className="grid grid-cols-5 gap-1">
+        <button
+          type="button"
+          onClick={() => onCommitLayers(centerLayersOnCanvas(allLayers, selectedIds, 'both'))}
+          aria-label="Center on Canvas"
+          title="Center on Canvas (Both Axes)"
+          className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-[10px] font-medium text-neutral-200"
+        >
+          <Crosshair className="w-3 h-3 text-blue-400" />
+          <span>Center</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onCommitLayers(flipSelectedLayers(allLayers, selectedIds, 'horizontal'))}
+          aria-label="Flip Horizontally"
+          title="Flip Horizontally"
+          className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-[10px] font-medium text-neutral-200"
+        >
+          <FlipHorizontal2 className="w-3 h-3" />
+          <span>Flip H</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => onCommitLayers(flipSelectedLayers(allLayers, selectedIds, 'vertical'))}
+          aria-label="Flip Vertically"
+          title="Flip Vertically"
+          className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-[10px] font-medium text-neutral-200"
+        >
+          <FlipVertical2 className="w-3 h-3" />
+          <span>Flip V</span>
+        </button>
+        <button
+          type="button"
+          disabled={distDisabled}
+          onClick={() => triggerDistribute('horizontal')}
+          aria-label="Distribute horizontally"
+          title="Distribute Horizontally"
+          className="flex items-center justify-center gap-0.5 py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-[10px] font-medium text-neutral-200 disabled:opacity-35"
+        >
+          <AlignHorizontalDistributeCenter className="w-3 h-3" />
+          <span>Dist H</span>
+        </button>
+        <button
+          type="button"
+          disabled={distDisabled}
+          onClick={() => triggerDistribute('vertical')}
+          aria-label="Distribute vertically"
+          title="Distribute Vertically"
+          className="flex items-center justify-center gap-0.5 py-1.5 rounded-md border border-neutral-700 bg-neutral-800/70 hover:bg-neutral-800 text-[10px] font-medium text-neutral-200 disabled:opacity-35"
+        >
+          <AlignVerticalDistributeCenter className="w-3 h-3" />
+          <span>Dist V</span>
+        </button>
+      </div>
+    </section>
   );
 };
 
@@ -131,6 +282,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   allLayers,
   selectedLayers,
   currentTheme,
+  alignTarget = 'canvas',
+  onChangeAlignTarget,
+  onAlign,
+  onDistribute,
+  onDuplicateLayer,
   onUpdateLayer,
   onCommitLayers,
   onDeleteLayer,
@@ -152,12 +308,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     return (
       <div className="h-full overflow-y-auto p-3.5 space-y-4">
         <div className="space-y-1">
-          <h3 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+          <h3 className="text-xs font-semibold text-neutral-200">
             Inspector
           </h3>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 leading-relaxed">
+          <p className="text-xs text-neutral-400 leading-relaxed">
             Select an element on the canvas or Layers panel. Hold{' '}
-            <kbd className="px-1 py-0.5 rounded bg-neutral-100 dark:bg-neutral-800 font-mono text-[10px]">
+            <kbd className="px-1 py-0.5 rounded bg-neutral-800 font-mono text-[10px]">
               Shift
             </kbd>{' '}
             + click or drag on the canvas to select and transform a group.
@@ -165,12 +321,12 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
         </div>
 
         {/* Quick Day Note / Holiday Editor */}
-        <section className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2.5">
-          <h4 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
+        <section className="pt-3 border-t border-neutral-800 space-y-2.5">
+          <h4 className="text-xs font-semibold text-neutral-200">
             Day Notes &amp; Holidays ({UI_MONTH_NAMES_EN[state.selectedMonth]}{' '}
             {state.year})
           </h4>
-          <p className="text-[11px] text-neutral-500 dark:text-neutral-400">
+          <p className="text-[11px] text-neutral-400">
             Double-click any calendar cell on the canvas to edit inline.
           </p>
 
@@ -191,8 +347,8 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                     safeDay === d
                       ? 'bg-blue-600 text-white font-semibold'
                       : hasNote
-                      ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
-                      : 'bg-neutral-100 dark:bg-neutral-800 text-neutral-700 dark:text-neutral-300 hover:bg-neutral-200 dark:hover:bg-neutral-700'
+                      ? 'bg-blue-950/50 text-blue-300 border border-blue-800'
+                      : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
                   }`}
                 >
                   {d}
@@ -210,7 +366,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               value={activeDayNote}
               placeholder="Birthday, event, or custom holiday..."
               onChange={(e) => onUpdateDayNote(safeDay, e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 text-neutral-900 dark:text-neutral-100"
+              className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100"
             />
           </label>
         </section>
@@ -221,6 +377,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
   if (selectedLayers.length > 1) {
     const groupBounds = getGroupBounds(selectedLayers)!;
     const selectedIds = selectedLayers.map((l) => l.id);
+    const anyUnlockedInGroup = selectedLayers.some((l) => !l.locked);
     const canvasAspect =
       Math.max(0.1, state.aspectRatio.w) / Math.max(0.1, state.aspectRatio.h);
 
@@ -256,20 +413,65 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
       );
     };
 
+    const toggleGroupLock = () => {
+      const selSet = new Set(selectedIds);
+      onCommitLayers(
+        allLayers.map((l) =>
+          selSet.has(l.id) ? { ...l, locked: anyUnlockedInGroup } : l
+        )
+      );
+    };
+
     return (
-      <div className="h-full overflow-y-auto p-3.5 space-y-4">
-        <div className="space-y-1">
-          <h3 className="text-xs font-semibold text-neutral-800 dark:text-neutral-200">
-            Group Selection ({selectedLayers.length} layers)
-          </h3>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            Move, resize, or rotate all selected layers together on the canvas or below. Layout changes sync across all 12 months.
-          </p>
+      <div className="h-full overflow-y-auto p-3.5 space-y-3.5">
+        <div className="flex items-start justify-between gap-2 pb-2 border-b border-neutral-800">
+          <div className="min-w-0">
+            <h3 className="text-xs font-semibold text-neutral-200">
+              Group Selection ({selectedLayers.length} layers)
+            </h3>
+            <p className="text-[11px] text-neutral-400">
+              Collective transform &amp; alignment syncs across all months.
+            </p>
+          </div>
+          <div className="flex items-center gap-1 shrink-0">
+            <button
+              type="button"
+              onClick={toggleGroupLock}
+              aria-label={anyUnlockedInGroup ? 'Lock selected layers' : 'Unlock selected layers'}
+              title={anyUnlockedInGroup ? 'Lock Selected (L)' : 'Unlock Selected (L)'}
+              className={`p-1.5 rounded-lg border ${
+                !anyUnlockedInGroup
+                  ? 'border-amber-500 bg-amber-950/40 text-amber-400'
+                  : 'border-neutral-700 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'
+              }`}
+            >
+              {anyUnlockedInGroup ? <Unlock className="w-3.5 h-3.5" /> : <Lock className="w-3.5 h-3.5" />}
+            </button>
+            <button
+              type="button"
+              onClick={() => selectedIds.forEach((id) => onDeleteLayer(id))}
+              aria-label="Delete selected layers"
+              title="Delete Selected"
+              className="p-1.5 rounded-lg border border-neutral-700 text-rose-500 hover:bg-rose-950/40"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
         </div>
 
+        <ArrangeAlignSection
+          allLayers={allLayers}
+          selectedIds={selectedIds}
+          alignTarget={alignTarget}
+          onChangeAlignTarget={onChangeAlignTarget}
+          onAlign={onAlign}
+          onDistribute={onDistribute}
+          onCommitLayers={onCommitLayers}
+        />
+
         {/* Collective Group Transform */}
-        <section className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2.5">
-          <h4 className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+        <section className="pt-3 border-t border-neutral-800 space-y-2.5">
+          <h4 className="text-xs font-semibold text-neutral-300">
             Group Transform (%)
           </h4>
           <div className="grid grid-cols-2 gap-2">
@@ -280,7 +482,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 step={0.5}
                 value={Number(groupBounds.x.toFixed(1))}
                 onChange={(e) => applyGroupBounds({ x: Number(e.target.value) })}
-                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
+                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800"
               />
             </label>
             <label className="block">
@@ -290,7 +492,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 step={0.5}
                 value={Number(groupBounds.y.toFixed(1))}
                 onChange={(e) => applyGroupBounds({ y: Number(e.target.value) })}
-                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
+                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800"
               />
             </label>
             <label className="block">
@@ -304,7 +506,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onChange={(e) =>
                   applyGroupBounds({ width: Math.max(4, Number(e.target.value)) })
                 }
-                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
+                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800"
               />
             </label>
             <label className="block">
@@ -318,7 +520,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onChange={(e) =>
                   applyGroupBounds({ height: Math.max(2, Number(e.target.value)) })
                 }
-                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
+                className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800"
               />
             </label>
           </div>
@@ -331,7 +533,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <button
                 type="button"
                 onClick={() => applyGroupRotate(-15)}
-                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-mono tabular-nums"
+                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 hover:bg-neutral-800 text-xs font-mono tabular-nums"
               >
                 <RotateCcw className="w-3 h-3" />
                 15°
@@ -339,21 +541,21 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               <button
                 type="button"
                 onClick={() => applyGroupRotate(-5)}
-                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-mono tabular-nums"
+                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 hover:bg-neutral-800 text-xs font-mono tabular-nums"
               >
                 -5°
               </button>
               <button
                 type="button"
                 onClick={() => applyGroupRotate(5)}
-                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-mono tabular-nums"
+                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 hover:bg-neutral-800 text-xs font-mono tabular-nums"
               >
                 +5°
               </button>
               <button
                 type="button"
                 onClick={() => applyGroupRotate(15)}
-                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-200 dark:border-neutral-700 hover:bg-neutral-100 dark:hover:bg-neutral-800 text-xs font-mono tabular-nums"
+                className="flex items-center justify-center gap-1 py-1.5 rounded-md border border-neutral-700 hover:bg-neutral-800 text-xs font-mono tabular-nums"
               >
                 <RotateCw className="w-3 h-3" />
                 15°
@@ -377,20 +579,18 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               className="w-full accent-blue-600"
             />
           </div>
-
-          <OpacityHistogram layers={selectedLayers} selectedIds={selectedIds} />
         </section>
 
-        <div className="space-y-1.5 pt-2 border-t border-neutral-200 dark:border-neutral-800">
+        <div className="space-y-1.5 pt-2 border-t border-neutral-800">
           <span className="text-[11px] font-medium text-neutral-500 block">
             Selected Layers
           </span>
           {selectedLayers.map((l) => (
             <div
               key={l.id}
-              className="flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-neutral-200 dark:border-neutral-800 bg-white dark:bg-neutral-900 text-xs"
+              className="flex items-center justify-between px-2.5 py-1.5 rounded-lg border border-neutral-800 bg-neutral-900 text-xs"
             >
-              <span className="truncate font-medium text-neutral-800 dark:text-neutral-200">
+              <span className="truncate font-medium text-neutral-200">
                 {l.name}
               </span>
               <span className="text-[11px] font-mono tabular-nums text-neutral-400">
@@ -416,11 +616,11 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     layer.kind === 'text';
 
   return (
-    <div className="h-full overflow-y-auto p-3 space-y-4">
+    <div className="h-full overflow-y-auto p-3 space-y-3.5">
       {/* Header */}
-      <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-200 dark:border-neutral-800">
+      <div className="flex items-center justify-between gap-2 pb-2 border-b border-neutral-800">
         <div className="min-w-0">
-          <div className="text-xs font-semibold text-neutral-900 dark:text-neutral-100 truncate">
+          <div className="text-xs font-semibold text-neutral-100 truncate">
             {layer.name}
           </div>
           <div className="text-[11px] text-neutral-400">
@@ -428,14 +628,26 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           </div>
         </div>
         <div className="flex items-center gap-1 shrink-0">
+          {onDuplicateLayer && (
+            <button
+              type="button"
+              onClick={() => onDuplicateLayer(layer.id)}
+              aria-label="Duplicate layer"
+              title="Duplicate Layer (Ctrl+D)"
+              className="p-1.5 rounded-lg border border-neutral-700 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100"
+            >
+              <Copy className="w-3.5 h-3.5" />
+            </button>
+          )}
           <button
             type="button"
             onClick={() => update({ locked: !layer.locked })}
             aria-label={layer.locked ? 'Unlock layer' : 'Lock layer'}
+            title={layer.locked ? 'Unlock Layer (L)' : 'Lock Layer (L)'}
             className={`p-1.5 rounded-lg border ${
               layer.locked
-                ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-600'
-                : 'border-neutral-200 dark:border-neutral-700 text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800'
+                ? 'border-amber-500 bg-amber-950/40 text-amber-400'
+                : 'border-neutral-700 text-neutral-400 hover:bg-neutral-800 hover:text-neutral-100'
             }`}
           >
             {layer.locked ? <Lock className="w-3.5 h-3.5" /> : <Unlock className="w-3.5 h-3.5" />}
@@ -444,16 +656,168 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             type="button"
             onClick={() => onDeleteLayer(layer.id)}
             aria-label="Delete layer"
-            className="p-1.5 rounded-lg border border-neutral-200 dark:border-neutral-700 text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/40"
+            title="Delete Layer"
+            className="p-1.5 rounded-lg border border-neutral-700 text-rose-500 hover:bg-rose-950/40"
           >
             <Trash2 className="w-3.5 h-3.5" />
           </button>
         </div>
       </div>
 
+      {/* Typography Section (top for fast font editing) */}
+      {hasTypography && (
+        <section className="space-y-3">
+          <FontPicker
+            value={layer.fontFamily}
+            onChange={(fontFamily) => update({ fontFamily })}
+          />
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="flex justify-between text-[11px] text-neutral-400 mb-1 tabular-nums">
+                <span>Font Scale</span>
+                <span>{Math.round((layer.fontSizeScale || 1) * 100)}%</span>
+              </div>
+              <input
+                type="range"
+                min={0.4}
+                max={2.2}
+                step={0.05}
+                value={layer.fontSizeScale || 1}
+                onChange={(e) => update({ fontSizeScale: Number(e.target.value) })}
+                className="w-full accent-blue-600"
+              />
+            </div>
+            <div>
+              <div className="flex justify-between text-[11px] text-neutral-400 mb-1 tabular-nums">
+                <span>Tracking</span>
+                <span>{layer.letterSpacing.toFixed(2)}em</span>
+              </div>
+              <input
+                type="range"
+                min={-0.08}
+                max={0.4}
+                step={0.01}
+                value={layer.letterSpacing}
+                onChange={(e) => update({ letterSpacing: Number(e.target.value) })}
+                className="w-full accent-blue-600"
+              />
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center rounded-lg border border-neutral-700 overflow-hidden">
+              {(['left', 'center', 'right'] as const).map((al) => (
+                <button
+                  key={al}
+                  type="button"
+                  onClick={() => update({ textAlign: al })}
+                  aria-label={`Text align: ${al}`}
+                  className={`p-1.5 ${
+                    layer.textAlign === al
+                      ? 'bg-blue-600 text-white'
+                      : 'bg-neutral-800 text-neutral-300 hover:bg-neutral-700'
+                  }`}
+                >
+                  {al === 'left' ? (
+                    <AlignLeft className="w-3.5 h-3.5" />
+                  ) : al === 'center' ? (
+                    <AlignCenter className="w-3.5 h-3.5" />
+                  ) : (
+                    <AlignRight className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <select
+              value={layer.textTransform}
+              onChange={(e) =>
+                update({
+                  textTransform: e.target.value as CanvasLayer['textTransform'],
+                })
+              }
+              aria-label="Text case"
+              className="px-2 py-1 text-xs rounded-md border border-neutral-700 bg-neutral-800 text-neutral-100"
+            >
+              <option value="uppercase">UPPERCASE</option>
+              <option value="none">Normal</option>
+              <option value="lowercase">lowercase</option>
+            </select>
+          </div>
+        </section>
+      )}
+
+      {/* Color Section */}
+      {layer.kind !== 'image' && (
+        <section className="pt-3 border-t border-neutral-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-neutral-300">
+              Color (This Month)
+            </span>
+            <div className="flex items-center gap-1">
+              {(
+                [
+                  ['title', currentTheme.title, 'Title'],
+                  ['ink', currentTheme.ink, 'Ink'],
+                  ['accent', currentTheme.accent, 'Accent'],
+                ] as [ColorRole, string, string][]
+              ).map(([role, hex, tip]) => (
+                <button
+                  key={role}
+                  type="button"
+                  title={`Palette Role: ${tip}`}
+                  onClick={() => update({ colorRole: role, color: hex })}
+                  className={`w-5 h-5 rounded-full border-2 ${
+                    layer.colorRole === role
+                      ? 'border-blue-500 scale-110'
+                      : 'border-neutral-600'
+                  }`}
+                  style={{ backgroundColor: hex }}
+                />
+              ))}
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              value={layer.color}
+              aria-label="Layer color"
+              onChange={(e) =>
+                update({ colorRole: 'custom', color: e.target.value })
+              }
+              className="w-8 h-7 rounded border border-neutral-700 p-0 cursor-pointer"
+            />
+            <input
+              type="text"
+              value={layer.color}
+              maxLength={7}
+              onChange={(e) => {
+                if (/^#[0-9a-f]{6}$/i.test(e.target.value)) {
+                  update({ colorRole: 'custom', color: e.target.value.toLowerCase() });
+                }
+              }}
+              className="flex-1 px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800 text-neutral-100"
+            />
+          </div>
+        </section>
+      )}
+
+      {/* Arrange & Align */}
+      <ArrangeAlignSection
+        allLayers={allLayers}
+        selectedIds={[layer.id]}
+        alignTarget={alignTarget}
+        onChangeAlignTarget={onChangeAlignTarget}
+        onAlign={onAlign}
+        onDistribute={onDistribute}
+        onCommitLayers={onCommitLayers}
+      />
+
       {/* Position & Size */}
-      <section className="space-y-2">
-        <h4 className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
+      <section className="pt-3 border-t border-neutral-800 space-y-2">
+        <h4 className="text-xs font-semibold text-neutral-300">
           Position &amp; Size (%)
         </h4>
         <div className="grid grid-cols-2 gap-2">
@@ -465,7 +829,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               disabled={layer.locked}
               value={Number(layer.x.toFixed(1))}
               onChange={(e) => update({ x: Number(e.target.value) })}
-              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 disabled:opacity-50"
+              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800 disabled:opacity-50"
             />
           </label>
           <label className="block">
@@ -476,7 +840,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               disabled={layer.locked}
               value={Number(layer.y.toFixed(1))}
               onChange={(e) => update({ y: Number(e.target.value) })}
-              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 disabled:opacity-50"
+              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800 disabled:opacity-50"
             />
           </label>
           <label className="block">
@@ -489,7 +853,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               disabled={layer.locked}
               value={Number(layer.width.toFixed(1))}
               onChange={(e) => update({ width: Math.max(2, Number(e.target.value)) })}
-              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 disabled:opacity-50"
+              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800 disabled:opacity-50"
             />
           </label>
           <label className="block">
@@ -502,7 +866,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               disabled={layer.locked}
               value={Number(layer.height.toFixed(1))}
               onChange={(e) => update({ height: Math.max(1, Number(e.target.value)) })}
-              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 disabled:opacity-50"
+              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800 disabled:opacity-50"
             />
           </label>
         </div>
@@ -518,7 +882,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
               disabled={layer.locked}
               value={layer.rotation}
               onChange={(e) => update({ rotation: Number(e.target.value) || 0 })}
-              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800 disabled:opacity-50"
+              className="w-full px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-700 bg-neutral-800 disabled:opacity-50"
             />
           </label>
           <label className="block">
@@ -526,7 +890,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             <select
               value={layer.blendMode}
               onChange={(e) => update({ blendMode: e.target.value as BlendMode })}
-              className="w-full px-1.5 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
+              className="w-full px-1.5 py-1 text-xs rounded-md border border-neutral-700 bg-neutral-800 text-neutral-100"
             >
               {BLEND_MODES.map((m) => (
                 <option key={m.value} value={m.value}>
@@ -555,9 +919,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
             className="w-full accent-blue-600"
           />
         </div>
-
-        {/* Opacity Distribution Mini Histogram */}
-        <OpacityHistogram layers={allLayers} selectedIds={[layer.id]} />
 
         {/* Drop Shadow Controls */}
         <div className="pt-2 border-t border-neutral-800/80 space-y-2">
@@ -646,146 +1007,6 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
           )}
         </div>
       </section>
-
-      {/* Color Section */}
-      {layer.kind !== 'image' && (
-        <section className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-neutral-700 dark:text-neutral-300">
-              Color (This Month)
-            </span>
-            <div className="flex items-center gap-1">
-              {(
-                [
-                  ['title', currentTheme.title, 'Title'],
-                  ['ink', currentTheme.ink, 'Ink'],
-                  ['accent', currentTheme.accent, 'Accent'],
-                ] as [ColorRole, string, string][]
-              ).map(([role, hex, tip]) => (
-                <button
-                  key={role}
-                  type="button"
-                  title={`Palette Role: ${tip}`}
-                  onClick={() => update({ colorRole: role, color: hex })}
-                  className={`w-5 h-5 rounded-full border-2 ${
-                    layer.colorRole === role
-                      ? 'border-blue-500 scale-110'
-                      : 'border-neutral-300 dark:border-neutral-600'
-                  }`}
-                  style={{ backgroundColor: hex }}
-                />
-              ))}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            <input
-              type="color"
-              value={layer.color}
-              aria-label="Layer color"
-              onChange={(e) =>
-                update({ colorRole: 'custom', color: e.target.value })
-              }
-              className="w-8 h-7 rounded border border-neutral-300 dark:border-neutral-700 p-0 cursor-pointer"
-            />
-            <input
-              type="text"
-              value={layer.color}
-              maxLength={7}
-              onChange={(e) => {
-                if (/^#[0-9a-f]{6}$/i.test(e.target.value)) {
-                  update({ colorRole: 'custom', color: e.target.value.toLowerCase() });
-                }
-              }}
-              className="flex-1 px-2 py-1 text-xs font-mono tabular-nums rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
-            />
-          </div>
-        </section>
-      )}
-
-      {/* Typography Section */}
-      {hasTypography && (
-        <section className="pt-3 border-t border-neutral-200 dark:border-neutral-800 space-y-3">
-          <FontPicker
-            value={layer.fontFamily}
-            onChange={(fontFamily) => update({ fontFamily })}
-          />
-
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <div className="flex justify-between text-[11px] text-neutral-500 mb-1 tabular-nums">
-                <span>Font Scale</span>
-                <span>{Math.round((layer.fontSizeScale || 1) * 100)}%</span>
-              </div>
-              <input
-                type="range"
-                min={0.4}
-                max={2.2}
-                step={0.05}
-                value={layer.fontSizeScale || 1}
-                onChange={(e) => update({ fontSizeScale: Number(e.target.value) })}
-                className="w-full accent-blue-600"
-              />
-            </div>
-            <div>
-              <div className="flex justify-between text-[11px] text-neutral-500 mb-1 tabular-nums">
-                <span>Tracking</span>
-                <span>{layer.letterSpacing.toFixed(2)}em</span>
-              </div>
-              <input
-                type="range"
-                min={-0.08}
-                max={0.4}
-                step={0.01}
-                value={layer.letterSpacing}
-                onChange={(e) => update({ letterSpacing: Number(e.target.value) })}
-                className="w-full accent-blue-600"
-              />
-            </div>
-          </div>
-
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center rounded-lg border border-neutral-200 dark:border-neutral-700 overflow-hidden">
-              {(['left', 'center', 'right'] as const).map((al) => (
-                <button
-                  key={al}
-                  type="button"
-                  onClick={() => update({ textAlign: al })}
-                  aria-label={`Text align: ${al}`}
-                  className={`p-1.5 ${
-                    layer.textAlign === al
-                      ? 'bg-blue-600 text-white'
-                      : 'bg-white dark:bg-neutral-800 text-neutral-600 dark:text-neutral-300'
-                  }`}
-                >
-                  {al === 'left' ? (
-                    <AlignLeft className="w-3.5 h-3.5" />
-                  ) : al === 'center' ? (
-                    <AlignCenter className="w-3.5 h-3.5" />
-                  ) : (
-                    <AlignRight className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              ))}
-            </div>
-
-            <select
-              value={layer.textTransform}
-              onChange={(e) =>
-                update({
-                  textTransform: e.target.value as CanvasLayer['textTransform'],
-                })
-              }
-              aria-label="Text case"
-              className="px-2 py-1 text-xs rounded-md border border-neutral-200 dark:border-neutral-700 bg-white dark:bg-neutral-800"
-            >
-              <option value="uppercase">UPPERCASE</option>
-              <option value="none">Normal</option>
-              <option value="lowercase">lowercase</option>
-            </select>
-          </div>
-        </section>
-      )}
 
       {/* Kind-specific Controls */}
       {(layer.kind === 'monthTitle' || layer.kind === 'yearLabel' || layer.kind === 'text') && (
