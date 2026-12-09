@@ -4,10 +4,13 @@ export type LayerKind =
   | 'miniCalendar'
   | 'weekdayHeader'
   | 'calendarGrid'
+  | 'yearlyGrid'
   | 'text'
   | 'shape'
   | 'image'
   | 'sticker';
+
+export type CalendarMode = 'monthly' | 'yearly';
 
 export type BlendMode =
   | 'normal'
@@ -106,6 +109,14 @@ export interface CanvasLayer {
   weekendTintColor?: string;
   cellFillColor?: string;
   cellFillOpacity?: number;
+
+  // Single-page 12-Month Yearly Grid options (no planner boxes)
+  yearlyColumns?: 'auto' | 2 | 3 | 4 | 6;
+  yearlyHeaderStyle?: 'minimal' | 'rule' | 'underline';
+  yearlyShowSpecialDots?: boolean;
+  yearlyMonthTitleColor?: string;
+  yearlyMonthTitleFontFamily?: string;
+  yearlyMonthTitleFontWeight?: number;
 
   // Mini Calendar options
   miniMonthOffset?: number; // +1 next month, -1 prev month
@@ -221,6 +232,9 @@ export interface StudioState {
   year: number;
   selectedMonth: number; // 0..11
   viewMode: 'editor' | 'grid' | 'mockups';
+  calendarMode?: CalendarMode; // 'monthly' (12 pages w/ planner) | 'yearly' (1 page w/ 12 months, no planner)
+  savedMonthlyLayers?: CanvasLayer[][];
+  savedYearlyLayers?: CanvasLayer[];
   language: CalendarLanguage;
   weekStart: WeekStart;
   weekdayFormat: WeekdayFormat;
@@ -256,7 +270,10 @@ export type DistributeAxis = 'horizontal' | 'vertical';
 export interface SnapGuide {
   axis: 'x' | 'y';
   position: number; // percentage 0..100
-  kind: 'center' | 'edge' | 'margin';
+  kind: 'center' | 'edge' | 'margin' | 'spacing';
+  label?: string;
+  spanStart?: number; // percentage 0..100 along perpendicular axis
+  spanEnd?: number; // percentage 0..100 along perpendicular axis
 }
 
 export interface BoundingBox {

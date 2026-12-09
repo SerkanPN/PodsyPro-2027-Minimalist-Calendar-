@@ -108,8 +108,11 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     setListingTextOverride(null);
   };
 
+  const isYearly = state.calendarMode === 'yearly';
   const dims = computePrintDimensions(state.aspectRatio.w, state.aspectRatio.h, 40, dpi);
-  const monthSlug = UI_MONTH_NAMES_EN[state.selectedMonth].toLowerCase();
+  const monthSlug = isYearly
+    ? '12-months-single-page'
+    : UI_MONTH_NAMES_EN[state.selectedMonth].toLowerCase();
 
   // Dynamic preview canvas thumbnail sizing
   const ratio = state.aspectRatio.w / state.aspectRatio.h;
@@ -186,12 +189,13 @@ export const ExportModal: React.FC<ExportModalProps> = ({
     });
   };
 
-  const targetMonthIndices =
-    scope === 'current'
-      ? [state.selectedMonth]
-      : scope === 'selected'
-      ? selectedMonths
-      : Array.from({ length: 12 }, (_, i) => i);
+  const targetMonthIndices = isYearly
+    ? [state.selectedMonth]
+    : scope === 'current'
+    ? [state.selectedMonth]
+    : scope === 'selected'
+    ? selectedMonths
+    : Array.from({ length: 12 }, (_, i) => i);
 
   const handleCopyListing = async () => {
     let copied = false;
@@ -277,7 +281,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         if (targetMonthIndices.length === 1) {
           const m = targetMonthIndices[0];
           const svg = await generateMonthSvg(state, m, dpi, printOptions);
-          triggerDownload(svg, `podsypro-${state.year}-${UI_MONTH_NAMES_EN[m].toLowerCase()}-40in.svg`);
+          const svgSlug = isYearly ? '12-months-single-page' : UI_MONTH_NAMES_EN[m].toLowerCase();
+          triggerDownload(svg, `podsypro-${state.year}-${svgSlug}-40in.svg`);
         } else {
           const zip = await exportAllMonthsZip(state, 'svg', dpi, setProgress, targetMonthIndices, printOptions);
           triggerDownload(zip, `podsypro-${state.year}-${targetMonthIndices.length}-months-svg.zip`);
@@ -286,7 +291,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         if (targetMonthIndices.length === 1) {
           const m = targetMonthIndices[0];
           const blob = await exportMonthPng(state, m, dpi, setProgress, printOptions);
-          triggerDownload(blob, `podsypro-${state.year}-${UI_MONTH_NAMES_EN[m].toLowerCase()}-40in-${dpi}dpi.png`);
+          const pngSlug = isYearly ? '12-months-single-page' : UI_MONTH_NAMES_EN[m].toLowerCase();
+          triggerDownload(blob, `podsypro-${state.year}-${pngSlug}-40in-${dpi}dpi.png`);
         } else {
           const zip = await exportAllMonthsZip(state, 'png', dpi, setProgress, targetMonthIndices, printOptions);
           triggerDownload(zip, `podsypro-${state.year}-${targetMonthIndices.length}-months-${dpi}dpi-png.zip`);
@@ -295,7 +301,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
         if (targetMonthIndices.length === 1) {
           const m = targetMonthIndices[0];
           const blob = await exportMonthJpeg(state, m, dpi, 0.92, setProgress, printOptions);
-          triggerDownload(blob, `podsypro-${state.year}-${UI_MONTH_NAMES_EN[m].toLowerCase()}-40in-${dpi}dpi.jpg`);
+          const jpgSlug = isYearly ? '12-months-single-page' : UI_MONTH_NAMES_EN[m].toLowerCase();
+          triggerDownload(blob, `podsypro-${state.year}-${jpgSlug}-40in-${dpi}dpi.jpg`);
         } else {
           const zip = await exportAllMonthsZip(state, 'jpeg', dpi, setProgress, targetMonthIndices, printOptions);
           triggerDownload(zip, `podsypro-${state.year}-${targetMonthIndices.length}-months-${dpi}dpi-jpg.zip`);
@@ -425,7 +432,9 @@ export const ExportModal: React.FC<ExportModalProps> = ({
               </div>
               <div className="text-center mt-2">
                 <span className="text-[11px] font-semibold text-neutral-200 block">
-                  {UI_MONTH_NAMES_EN[state.selectedMonth]} {state.year}
+                  {isYearly
+                    ? `${state.year} Full Year (All 12 Months)`
+                    : `${UI_MONTH_NAMES_EN[state.selectedMonth]} ${state.year}`}
                 </span>
                 <span className="text-[10px] text-neutral-400">
                   Live Preview Thumbnail
@@ -495,21 +504,27 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                     <span className="text-xs font-semibold text-neutral-300 block mb-1">
                       Export Scope
                     </span>
-                    <select
-                      value={scope}
-                      onChange={(e) => setScope(e.target.value as ExportScope)}
-                      className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100"
-                    >
-                      <option value="current">
-                        Single Month ({UI_MONTH_NAMES_EN[state.selectedMonth]})
-                      </option>
-                      <option value="selected">
-                        Selected Months ({selectedMonths.length} chosen · {format === 'pdf' ? 'PDF' : 'ZIP'})
-                      </option>
-                      <option value="all">
-                        All 12 Months ({format === 'pdf' ? 'Multi-page PDF' : 'ZIP Bundle'})
-                      </option>
-                    </select>
+                    {isYearly ? (
+                      <div className="px-2.5 py-1.5 text-xs rounded-lg border border-blue-500/40 bg-blue-950/30 text-blue-200 font-medium">
+                        1 Single Poster Page (All 12 Months)
+                      </div>
+                    ) : (
+                      <select
+                        value={scope}
+                        onChange={(e) => setScope(e.target.value as ExportScope)}
+                        className="w-full px-2.5 py-1.5 text-xs rounded-lg border border-neutral-700 bg-neutral-800 text-neutral-100"
+                      >
+                        <option value="current">
+                          Single Month ({UI_MONTH_NAMES_EN[state.selectedMonth]})
+                        </option>
+                        <option value="selected">
+                          Selected Months ({selectedMonths.length} chosen · {format === 'pdf' ? 'PDF' : 'ZIP'})
+                        </option>
+                        <option value="all">
+                          All 12 Months ({format === 'pdf' ? 'Multi-page PDF' : 'ZIP Bundle'})
+                        </option>
+                      </select>
+                    )}
                   </label>
 
                   <label className="block">
@@ -533,8 +548,8 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                   </label>
                 </div>
 
-                {/* Month Picker when Scope = Selected */}
-                {scope === 'selected' && (
+                {/* Month Picker when Scope = Selected (monthly mode only) */}
+                {!isYearly && scope === 'selected' && (
                   <div className="p-2.5 rounded-xl border border-neutral-800 bg-neutral-950/70 space-y-1.5">
                     <div className="flex items-center justify-between text-[11px]">
                       <span className="font-semibold text-neutral-300">

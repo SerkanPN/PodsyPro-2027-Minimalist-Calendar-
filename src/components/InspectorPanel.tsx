@@ -412,6 +412,7 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
     layer.kind === 'weekdayHeader' ||
     layer.kind === 'miniCalendar' ||
     layer.kind === 'calendarGrid' ||
+    layer.kind === 'yearlyGrid' ||
     layer.kind === 'text';
 
   return (
@@ -966,6 +967,99 @@ export const InspectorPanel: React.FC<InspectorPanelProps> = ({
                 onChange={(e) => update({ weekendTint: e.target.checked })}
               />
               Highlight weekend columns
+            </label>
+          </div>
+        </section>
+      )}
+
+      {layer.kind === 'yearlyGrid' && (
+        <section className="pt-3 border-t border-neutral-800 space-y-3">
+          <h4 className="text-xs font-semibold text-neutral-200">
+            12-Month Calendar Grid Settings
+          </h4>
+
+          <FontPicker
+            label="Month Titles Font (JAN–DEC)"
+            value={layer.yearlyMonthTitleFontFamily || layer.fontFamily}
+            onChange={(fontFamily) => update({ yearlyMonthTitleFontFamily: fontFamily })}
+          />
+
+          <label className="block">
+            <span className="text-[11px] text-neutral-400 block mb-1">
+              Grid Columns Layout
+            </span>
+            <select
+              value={String(layer.yearlyColumns ?? 'auto')}
+              onChange={(e) => {
+                const raw = e.target.value;
+                update({
+                  yearlyColumns:
+                    raw === 'auto' ? 'auto' : (Number(raw) as 2 | 3 | 4 | 6),
+                });
+              }}
+              className="w-full px-2 py-1.5 text-xs rounded-md border border-neutral-700 bg-neutral-800 text-neutral-100"
+            >
+              <option value="auto">Auto (Adapt to Aspect Ratio)</option>
+              <option value="3">3 Columns × 4 Rows</option>
+              <option value="4">4 Columns × 3 Rows</option>
+              <option value="6">6 Columns × 2 Rows (Wide)</option>
+              <option value="2">2 Columns × 6 Rows (Tall)</option>
+            </select>
+          </label>
+
+          <label className="block">
+            <span className="text-[11px] text-neutral-400 block mb-1">
+              Month Header Style
+            </span>
+            <select
+              value={layer.yearlyHeaderStyle ?? 'rule'}
+              onChange={(e) =>
+                update({
+                  yearlyHeaderStyle: e.target.value as 'minimal' | 'rule' | 'underline',
+                })
+              }
+              className="w-full px-2 py-1.5 text-xs rounded-md border border-neutral-700 bg-neutral-800 text-neutral-100"
+            >
+              <option value="rule">Clean Thin Divider</option>
+              <option value="underline">Bold Accent Bar</option>
+              <option value="minimal">Minimal Typographic</option>
+            </select>
+          </label>
+
+          <div>
+            <div className="flex justify-between text-[11px] text-neutral-400 mb-1 tabular-nums">
+              <span>Day Number Scale</span>
+              <span>{Math.round((layer.dayNumberSize ?? 1) * 100)}%</span>
+            </div>
+            <input
+              type="range"
+              min={0.6}
+              max={1.5}
+              step={0.05}
+              value={layer.dayNumberSize ?? 1}
+              onChange={(e) => update({ dayNumberSize: Number(e.target.value) })}
+              className="w-full accent-blue-600"
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(layer.weekendTint)}
+                onChange={(e) => update({ weekendTint: e.target.checked })}
+                className="accent-blue-500"
+              />
+              Highlight weekend days
+            </label>
+            <label className="flex items-center gap-2 text-xs text-neutral-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={layer.yearlyShowSpecialDots !== false}
+                onChange={(e) => update({ yearlyShowSpecialDots: e.target.checked })}
+                className="accent-blue-500"
+              />
+              Show holiday &amp; special-day dots
             </label>
           </div>
         </section>

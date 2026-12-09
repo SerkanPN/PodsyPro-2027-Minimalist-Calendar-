@@ -89,9 +89,9 @@
     .input:focus { border-color: var(--accent); }
     .stage-col { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
     .toolbar {
-      height: 44px; flex-shrink: 0; padding: 0 8px;
+      min-height: 42px; flex-shrink: 0; padding: 5px 8px;
       background: var(--bg-panel); border-bottom: 1px solid var(--border);
-      display: flex; align-items: center; justify-content: space-between; gap: 6px; overflow-x: auto;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px;
     }
     .toolbar .btn-xs { padding: 3px 6px; }
     .tool-group { display: flex; align-items: center; gap: 3px; flex-shrink: 0; }
@@ -202,7 +202,7 @@
     }
     .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
     .quick-actions-float {
-      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      position: absolute; bottom: 58px; left: 50%; transform: translateX(-50%);
       background: rgba(17, 17, 20, 0.94); border: 1px solid var(--border); border-radius: 10px;
       padding: 5px 8px; display: none; align-items: center; gap: 4px; z-index: 46;
       box-shadow: 0 12px 30px rgba(0,0,0,0.45); backdrop-filter: blur(8px);
@@ -229,7 +229,8 @@
       <button type="button" id="nav-overview" class="nav-btn">12 Months</button>
       <span id="spec-summary" class="spec-meta mono">2027 · January · 40" × 52.7" · 300 DPI</span>
     </nav>
-    <div class="top-actions">
+    <div class="top-actions" style="display:flex;align-items:center;gap:6px;">
+      <button type="button" id="btn-session-recovery" class="btn" title="Restore from last 5 states saved in browser sessionStorage">Recovery <span id="session-count" class="mono">0/5</span></button>
       <button type="button" id="btn-open-export" class="btn btn-primary">Export</button>
     </div>
   </header>
@@ -254,6 +255,10 @@
           <input type="range" id="history-scrubber" min="0" max="0" value="0" title="History Timeline Scrubber" style="width:76px;accent-color:var(--accent);cursor:pointer;" />
           <button type="button" id="btn-redo" class="btn btn-xs" title="Redo (Ctrl+Shift+Z)">Redo</button>
           <div class="divider-v"></div>
+          <div class="pill-switch" title="Switch between 12-page monthly planner and single-page 12-month poster">
+            <button type="button" id="mode-monthly-btn" class="active">12P Monthly</button>
+            <button type="button" id="mode-yearly-btn">1P All-12</button>
+          </div>
           <button type="button" id="btn-prev-month" class="btn btn-xs">&lt;</button>
           <span id="active-month-label" class="mono" style="min-width:86px;text-align:center;font-weight:600;font-size:11px;">January 2027</span>
           <button type="button" id="btn-next-month" class="btn btn-xs">&gt;</button>
@@ -378,6 +383,29 @@
     <div style="padding:12px 18px;border-top:1px solid var(--border);display:flex;justify-content:space-between;">
       <button type="button" id="btn-browser-print" class="btn">Browser Print</button>
       <button type="button" id="btn-run-export" class="btn btn-primary">Download File</button>
+    </div>
+  </div>
+</div>
+
+<!-- Session Recovery Modal -->
+<div id="session-modal" class="modal-backdrop">
+  <div class="modal-box" style="max-width:520px;">
+    <div style="padding:14px 18px;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;">
+      <div>
+        <div style="font-size:14px;font-weight:700;">Session State Recovery</div>
+        <div style="font-size:11px;color:var(--muted);">Automatically stores up to 5 project states in browser sessionStorage</div>
+      </div>
+      <button type="button" id="btn-close-session" class="btn btn-xs">Close</button>
+    </div>
+    <div style="padding:14px 18px;display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow-y:auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <span id="session-modal-meta" class="mono" style="font-size:11px;color:var(--muted);">0 / 5 saved states</span>
+        <div style="display:flex;gap:6px;">
+          <button type="button" id="btn-save-session-now" class="btn btn-xs btn-primary">Save Snapshot Now</button>
+          <button type="button" id="btn-clear-session" class="btn btn-xs" style="color:var(--danger);">Clear</button>
+        </div>
+      </div>
+      <div id="session-list" style="display:flex;flex-direction:column;gap:6px;"></div>
     </div>
   </div>
 </div>
@@ -699,9 +727,153 @@
     ];
   }
 
+  function resolveYearlyCols(rw, rh, pref) {
+    if (typeof pref === 'number' && pref >= 2 && pref <= 6) return pref;
+    const a = rw / Math.max(0.1, rh);
+    if (a >= 1.65) return 6;
+    if (a >= 0.96) return 4;
+    return 3;
+  }
+
+  function yearlyDefaultLayers(theme, rw, rh, typo) {
+    const a = rw / Math.max(0.1, rh);
+    const wide = a >= 1.65;
+    const land = a >= 1.15 && !wide;
+    const sq = a >= 0.92 && a < 1.15;
+    const tFont = typo?.titleFont || 'Dela Gothic One';
+    const tWeight = typo?.titleWeight ?? 400;
+    const bFont = typo?.bodyFont || 'Chakra Petch';
+    const bWeight = typo?.bodyWeight ?? 700;
+    const subFont = typo?.subFont || bFont;
+    const base = [
+      {
+        id:'layer-yearly-title', kind:'yearLabel', name:'Yearly Poster Title',
+        x:4.5, y:wide?3.5:(land||sq?3.2:3.4), width:wide?45:(land?50:91), height:wide?9:(land?9:8.8),
+        rotation:0, zIndex:5, visible:true, locked:false, opacity:1, colorRole:'title', color:theme.title,
+        fontFamily:tFont, fontWeight:tWeight, fontSizeScale:1, letterSpacing:0.04, lineHeight:0.9,
+        textAlign:wide||land?'left':'center', textTransform:'uppercase',
+      },
+      {
+        id:'layer-yearly-subtitle', kind:'text', name:'Yearly Subtitle',
+        x:wide?52:(land?56:8), y:wide?5.5:(land?5.2:12.6), width:wide?43.5:(land?39.5:84), height:wide?5.5:(land?5.2:3.4),
+        rotation:0, zIndex:4, visible:true, locked:false, opacity:0.86, colorRole:'ink', color:theme.ink,
+        fontFamily:subFont, fontWeight:600, fontSizeScale:0.92, letterSpacing:0.22, lineHeight:1.1,
+        textAlign:wide||land?'right':'center', textTransform:'uppercase',
+        customText:'12 MONTHS · MINIMAL YEARLY CALENDAR', textBgColor:theme.bg, textBgOpacity:0, textPadding:2,
+      },
+      {
+        id:'layer-yearly-rule', kind:'shape', name:'Accent Divider',
+        x:4.5, y:wide?13.6:(land?13.2:16.7), width:91, height:0.6,
+        rotation:0, zIndex:3, visible:true, locked:false, opacity:0.65, colorRole:'accent', color:theme.accent,
+        fontFamily:bFont, fontWeight:400, fontSizeScale:1, letterSpacing:0, lineHeight:1,
+        textAlign:'center', textTransform:'none', shapeType:'line', fillColor:theme.accent, fillOpacity:1, strokeColor:theme.accent, strokeWidth:1.6, cornerRadius:0,
+      },
+      {
+        id:'layer-yearly-grid', kind:'yearlyGrid', name:'12-Month Calendar Grid',
+        x:4.5, y:wide?16.2:(land?15.8:18.6), width:91, height:wide?77.8:(land?78.2:75.6),
+        rotation:0, zIndex:1, visible:true, locked:false, opacity:1, colorRole:'ink', color:theme.ink,
+        fontFamily:bFont, fontWeight:bWeight, fontSizeScale:1, letterSpacing:0.04, lineHeight:1.15,
+        textAlign:'left', textTransform:'uppercase', borderWidth:0.8, cellPadding:6, showMoons:false,
+        dayNumberSize:1, noteTextSize:0.9, weekendTint:true, weekendTintColor:theme.accent,
+        yearlyColumns:'auto', yearlyHeaderStyle:'rule', yearlyShowSpecialDots:true, yearlyMonthTitleColor:theme.title,
+        yearlyMonthTitleFontFamily:tFont, yearlyMonthTitleFontWeight:tWeight,
+      },
+    ];
+    return base;
+  }
+
+  function resolveLayersColors(layers, theme) {
+    return layers.map(l => {
+      const nc = l.colorRole === 'title' ? theme.title : l.colorRole === 'ink' ? theme.ink : l.colorRole === 'accent' ? theme.accent : l.color;
+      if (l.kind === 'yearlyGrid') {
+        return { ...l, color: nc, weekendTintColor: theme.accent, yearlyMonthTitleColor: l.colorRole === 'custom' ? l.yearlyMonthTitleColor : theme.title };
+      }
+      return { ...l, color: nc };
+    });
+  }
+
+  function applyMonthlyFontsToYearlyHtml(yLayers, mLayers) {
+    const mTitle = mLayers.find(l => l.kind === 'monthTitle');
+    const mGrid = mLayers.find(l => l.kind === 'calendarGrid');
+    const mYear = mLayers.find(l => l.kind === 'yearLabel');
+    const tFont = mTitle?.fontFamily;
+    const bFont = mGrid?.fontFamily || mYear?.fontFamily;
+    const sFont = mYear?.fontFamily || bFont;
+    return yLayers.map(l => {
+      if (l.kind === 'yearLabel' && tFont) return { ...l, fontFamily: tFont, fontWeight: mTitle?.fontWeight ?? l.fontWeight };
+      if (l.kind === 'yearlyGrid') return { ...l, fontFamily: bFont || l.fontFamily, yearlyMonthTitleFontFamily: tFont || l.yearlyMonthTitleFontFamily || l.fontFamily, yearlyMonthTitleFontWeight: mTitle?.fontWeight ?? l.yearlyMonthTitleFontWeight ?? 400 };
+      if (l.id === 'layer-yearly-subtitle' && sFont) return { ...l, fontFamily: sFont };
+      return l;
+    });
+  }
+
+  function applyYearlyFontsToMonthlyHtml(mLayers, yLayers) {
+    const yTitle = yLayers.find(l => l.id === 'layer-yearly-title' || l.kind === 'yearLabel');
+    const yGrid = yLayers.find(l => l.kind === 'yearlyGrid');
+    const ySub = yLayers.find(l => l.id === 'layer-yearly-subtitle');
+    const tFont = yGrid?.yearlyMonthTitleFontFamily || yTitle?.fontFamily;
+    const bFont = yGrid?.fontFamily;
+    return mLayers.map(l => {
+      if ((l.kind === 'monthTitle' || l.kind === 'weekdayHeader') && tFont) return { ...l, fontFamily: tFont };
+      if ((l.kind === 'calendarGrid' || l.kind === 'miniCalendar') && bFont) return { ...l, fontFamily: bFont };
+      if (l.kind === 'yearLabel' && (ySub?.fontFamily || bFont)) return { ...l, fontFamily: ySub?.fontFamily || bFont || l.fontFamily };
+      return l;
+    });
+  }
+
+  function switchCalendarMode(nextMode) {
+    const curMode = state.calendarMode || 'monthly';
+    if (curMode === nextMode) return;
+    pushHistory(nextMode === 'yearly' ? 'Switch to 1P All-12' : 'Switch to 12P Monthly');
+    const cloneL = arr => JSON.parse(JSON.stringify(arr));
+    if (curMode === 'monthly') state.savedMonthlyLayers = state.months.map(m => cloneL(m.layers));
+    else state.savedYearlyLayers = cloneL(state.months[state.selectedMonth].layers);
+
+    state.calendarMode = nextMode;
+    if (nextMode === 'yearly') {
+      const mLayers = state.months[state.selectedMonth].layers;
+      const mTitle = mLayers.find(l => l.kind === 'monthTitle');
+      const mGrid = mLayers.find(l => l.kind === 'calendarGrid');
+      const mYear = mLayers.find(l => l.kind === 'yearLabel');
+      const seed = state.savedYearlyLayers
+        ? applyMonthlyFontsToYearlyHtml(cloneL(state.savedYearlyLayers), mLayers)
+        : yearlyDefaultLayers(state.months[state.selectedMonth].theme, state.aspectRatio.w, state.aspectRatio.h, {
+            titleFont: mTitle?.fontFamily || 'Dela Gothic One',
+            titleWeight: mTitle?.fontWeight ?? 400,
+            bodyFont: mGrid?.fontFamily || mYear?.fontFamily || 'Chakra Petch',
+            bodyWeight: mGrid?.fontWeight ?? 700,
+            subFont: mYear?.fontFamily || mGrid?.fontFamily || 'Chakra Petch',
+          });
+      state.months.forEach(m => {
+        const tmpl = new Map(yearlyDefaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h).map(t => [t.kind === 'yearlyGrid' ? 'yearlyGrid' : t.id, t]));
+        m.layers = resolveLayersColors(seed.map(l => {
+          const match = tmpl.get(l.kind === 'yearlyGrid' ? 'yearlyGrid' : l.id);
+          return match && state.autoReflow ? { ...l, x:match.x, y:match.y, width:match.width, height:match.height } : l;
+        }), m.theme);
+      });
+      state.selectedIds = state.months[state.selectedMonth].layers.some(l => l.id === 'layer-yearly-grid') ? ['layer-yearly-grid'] : [];
+    } else {
+      const yLayers = state.savedYearlyLayers || state.months[state.selectedMonth].layers;
+      state.months.forEach((m, idx) => {
+        const raw = state.savedMonthlyLayers?.[idx] ? cloneL(state.savedMonthlyLayers[idx]) : defaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h);
+        const synced = applyYearlyFontsToMonthlyHtml(raw, yLayers);
+        const tmpl = new Map(defaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h).map(t => [t.kind, t]));
+        m.layers = resolveLayersColors(synced.map(l => {
+          const match = tmpl.get(l.kind);
+          return match && state.autoReflow ? { ...l, x:match.x, y:match.y, width:match.width, height:match.height } : l;
+        }), m.theme);
+      });
+      state.selectedIds = state.months[state.selectedMonth].layers.some(l => l.id === 'layer-month-title') ? ['layer-month-title'] : [];
+    }
+    renderAll();
+  }
+
   const state = {
     year: 2027,
     selectedMonth: 0,
+    calendarMode: 'monthly',
+    savedMonthlyLayers: null,
+    savedYearlyLayers: null,
     viewMode: 'editor',
     weekStart: 0,
     weekdayFormat: 'short',
@@ -750,20 +922,56 @@
   let exportFmt = 'png';
   let armedColorField = 'bg';
   let refSampleCanvas = null;
+  let activeSnapGuides = [];
+  const SESSION_KEY = 'podsypro_standalone_session_snapshots_v1';
+  const MAX_SESSION_SNAPSHOTS = 5;
 
   function cloneStateSnapshot() {
     return JSON.parse(JSON.stringify({
-      year: state.year, weekStart: state.weekStart, weekdayFormat: state.weekdayFormat,
+      year: state.year, calendarMode: state.calendarMode,
+      savedMonthlyLayers: state.savedMonthlyLayers, savedYearlyLayers: state.savedYearlyLayers,
+      weekStart: state.weekStart, weekdayFormat: state.weekdayFormat,
       titleFormat: state.titleFormat, holidayPreset: state.holidayPreset,
       showWeekNumbers: state.showWeekNumbers,
       aspectRatio: state.aspectRatio, activePaletteId: state.activePaletteId,
       dayNotes: state.dayNotes, customSpecialDays: state.customSpecialDays, months: state.months
     }));
   }
-  function pushHistory() {
+  function loadStandaloneSessions() {
+    try {
+      const raw = window.sessionStorage.getItem(SESSION_KEY);
+      const parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed.slice(0, MAX_SESSION_SNAPSHOTS) : [];
+    } catch { return []; }
+  }
+  function saveStandaloneSession(label, force) {
+    try {
+      const existing = loadStandaloneSessions();
+      const snap = cloneStateSnapshot();
+      const fp = JSON.stringify({ year: snap.year, ar: snap.aspectRatio.id, p: snap.activePaletteId, m: snap.months.map(x => [x.theme, x.layers.map(l => [l.id, l.x, l.y, l.width, l.height, l.locked, l.visible, l.fontFamily])]) });
+      if (!force && existing.length > 0 && existing[0].fp === fp) return existing;
+      const entry = {
+        id: 'ss-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+        savedAt: Date.now(),
+        label: label || `Edit · ${UI_MONTHS[state.selectedMonth]} ${state.year}`,
+        summary: `${UI_MONTHS[state.selectedMonth]} ${state.year} · ${state.months[state.selectedMonth].layers.length} layers`,
+        fp,
+        state: snap,
+      };
+      const next = [entry, ...existing].slice(0, MAX_SESSION_SNAPSHOTS);
+      window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(next));
+      return next;
+    } catch { return []; }
+  }
+  function updateSessionBadge() {
+    const cnt = document.getElementById('session-count');
+    if (cnt) cnt.textContent = `${loadStandaloneSessions().length}/${MAX_SESSION_SNAPSHOTS}`;
+  }
+  function pushHistory(label) {
     history.push(cloneStateSnapshot());
     if (history.length > 35) history.shift();
     redoStack = [];
+    saveStandaloneSession(label, false);
   }
   function restoreSnapshot(snap) {
     Object.assign(state, snap);
@@ -777,6 +985,50 @@
     history = timeline.slice(0, idx);
     redoStack = timeline.slice(idx + 1).reverse();
     restoreSnapshot(target);
+  }
+
+  function computeStandaloneSnap(box, others, thr = 1.1) {
+    const guides = [];
+    let bestDx = thr + 1, bestDy = thr + 1, snapX = box.x, snapY = box.y;
+    const xT = [
+      { pos: 50, off: box.width / 2, lbl: 'Canvas Center' },
+      { pos: 3.5, off: 0, lbl: 'Margin L' },
+      { pos: 96.5, off: box.width, lbl: 'Margin R' },
+    ];
+    const yT = [
+      { pos: 50, off: box.height / 2, lbl: 'Canvas Middle' },
+      { pos: 3.5, off: 0, lbl: 'Margin T' },
+      { pos: 95, off: box.height, lbl: 'Margin B' },
+    ];
+    others.filter(o => o.visible).forEach(o => {
+      const nm = (o.name || o.kind).slice(0, 14);
+      xT.push(
+        { pos: o.x, off: 0, lbl: 'L · ' + nm, o },
+        { pos: o.x + o.width / 2, off: box.width / 2, lbl: 'C · ' + nm, o },
+        { pos: o.x + o.width, off: box.width, lbl: 'R · ' + nm, o },
+        { pos: o.x + o.width, off: 0, lbl: 'Edge · ' + nm, o },
+        { pos: o.x, off: box.width, lbl: 'Edge · ' + nm, o }
+      );
+      yT.push(
+        { pos: o.y, off: 0, lbl: 'T · ' + nm, o },
+        { pos: o.y + o.height / 2, off: box.height / 2, lbl: 'M · ' + nm, o },
+        { pos: o.y + o.height, off: box.height, lbl: 'B · ' + nm, o },
+        { pos: o.y + o.height, off: 0, lbl: 'Edge · ' + nm, o },
+        { pos: o.y, off: box.height, lbl: 'Edge · ' + nm, o }
+      );
+    });
+    let winX = null, winY = null;
+    for (const t of xT) {
+      const d = Math.abs((box.x + t.off) - t.pos);
+      if (d < bestDx) { bestDx = d; snapX = t.pos - t.off; winX = t; }
+    }
+    for (const t of yT) {
+      const d = Math.abs((box.y + t.off) - t.pos);
+      if (d < bestDy) { bestDy = d; snapY = t.pos - t.off; winY = t; }
+    }
+    if (winX && bestDx <= thr) guides.push({ axis: 'x', pos: winX.pos, lbl: winX.lbl, s: winX.o ? Math.min(box.y, winX.o.y) : 0, e: winX.o ? Math.max(box.y + box.height, winX.o.y + winX.o.height) : 100 });
+    if (winY && bestDy <= thr) guides.push({ axis: 'y', pos: winY.pos, lbl: winY.lbl, s: winY.o ? Math.min(box.x, winY.o.x) : 0, e: winY.o ? Math.max(box.x + box.width, winY.o.x + winY.o.width) : 100 });
+    return { x: Math.round(snapX * 100) / 100, y: Math.round(snapY * 100) / 100, guides };
   }
 
   function syncSystemicAcrossMonths(sourceLayers) {
@@ -851,11 +1103,7 @@
   function applyTheme(m, theme) {
     m.theme = { ...theme };
     m.bg.color = theme.bg;
-    m.layers.forEach(l => {
-      if (l.colorRole === 'title') l.color = theme.title;
-      else if (l.colorRole === 'ink') l.color = theme.ink;
-      else if (l.colorRole === 'accent') l.color = theme.accent;
-    });
+    m.layers = resolveLayersColors(m.layers, theme);
   }
 
   function formatCase(str, tr) {
@@ -967,6 +1215,53 @@
       }
       return `<div style="width:100%;height:100%;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(${rows},1fr);border-top:${sw}px solid ${layer.color};border-left:${sw}px solid ${layer.color};font-family:${ff};color:${layer.color};">${cells}</div>`;
     }
+    if (layer.kind === 'yearlyGrid') {
+      const cols = resolveYearlyCols(state.aspectRatio.w, state.aspectRatio.h, layer.yearlyColumns);
+      const gridRows = Math.ceil(12 / cols);
+      const colGap = Math.max(4, lw * 0.022), rowGap = Math.max(4, lh * 0.024);
+      const blockW = (lw - colGap * (cols - 1)) / cols;
+      const blockH = (lh - rowGap * (gridRows - 1)) / gridRows;
+      const curTheme = state.months[monthIdx]?.theme || ORIGINAL_12[0];
+      const mTitleCol = layer.yearlyMonthTitleColor || curTheme.title || layer.color;
+      const dotAccent = layer.weekendTintColor || curTheme.accent || layer.color;
+      const headerStyle = layer.yearlyHeaderStyle || 'rule';
+      const showDots = layer.yearlyShowSpecialDots !== false;
+      const holidays = getUsHolidays(state.year, state.holidayPreset);
+      const wkLabels = getLangWeekdays(state.language, state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat, state.weekStart);
+      const headFs = Math.max(5.5, Math.min(blockW * 0.105, blockH * 0.14) * (layer.fontSizeScale || 1));
+      const wkFs = Math.max(4, Math.min(blockW * 0.062, blockH * 0.085) * (layer.fontSizeScale || 1));
+      const dayFs = Math.max(4.5, Math.min(blockW / 7 * 0.56, (blockH * 0.72) / 6 * 0.64) * (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1));
+      const lineW = Math.max(0.6, ((layer.borderWidth ?? 0.8) / 1000) * shortest);
+      const titleFF = layer.yearlyMonthTitleFontFamily ? fontStack(layer.yearlyMonthTitleFontFamily) : ff;
+      const titleFW = layer.yearlyMonthTitleFontWeight ?? 800;
+      if (layer.yearlyMonthTitleFontFamily) ensureFont(layer.yearlyMonthTitleFontFamily);
+      let cardsHtml = '';
+      for (let mIdx = 0; mIdx < 12; mIdx++) {
+        const dim = getDaysInMonth(state.year, mIdx);
+        const first = getFirstOffset(state.year, mIdx, state.weekStart);
+        const mTitle = formatCase(getMonthTitleText(state.language, mIdx, state.titleFormat), layer.textTransform);
+        const hStyle = headerStyle === 'rule' ? `border-bottom:${lineW}px solid ${mTitleCol};padding-bottom:2px;` : headerStyle === 'underline' ? `text-decoration:underline;` : '';
+        let wkHtml = wkLabels.map(w => `<div style="text-align:center;font-size:${wkFs}px;font-weight:700;opacity:0.62;">${escHtml(formatCase(w, layer.textTransform))}</div>`).join('');
+        let dCells = '';
+        for (let i = 0; i < 42; i++) {
+          const d = i - first + 1;
+          const col = i % 7;
+          const jsDay = (state.weekStart + col) % 7;
+          const isWknd = layer.weekendTint && (jsDay === 0 || jsDay === 6);
+          if (d < 1 || d > dim) { dCells += `<div></div>`; continue; }
+          const sdMatch = (state.customSpecialDays || []).find(sd => sd.month === mIdx && sd.day === d && (sd.isAnnual !== false || sd.year === state.year));
+          const isHol = !!holidays[`${mIdx}-${d}`];
+          const dot = showDots && (sdMatch || isHol) ? `<span style="position:absolute;bottom:0;left:50%;transform:translateX(-50%);width:${Math.max(2,dayFs*0.26)}px;height:${Math.max(2,dayFs*0.26)}px;border-radius:999px;background:${sdMatch?.color||dotAccent};"></span>` : '';
+          dCells += `<div style="position:relative;display:flex;align-items:center;justify-content:center;${isWknd?`color:${dotAccent};font-weight:700;`:''}"><span style="font-size:${dayFs}px;line-height:1;">${d}</span>${dot}</div>`;
+        }
+        cardsHtml += `<div style="display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;">
+          <div style="font-family:${titleFF};font-size:${headFs}px;font-weight:${titleFW};letter-spacing:${layer.letterSpacing||0.04}em;color:${mTitleCol};white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:2px;${hStyle}">${escHtml(mTitle)}</div>
+          <div style="display:grid;grid-template-columns:repeat(7,1fr);margin-bottom:2px;">${wkHtml}</div>
+          <div style="flex:1;display:grid;grid-template-columns:repeat(7,1fr);grid-template-rows:repeat(6,1fr);">${dCells}</div>
+        </div>`;
+      }
+      return `<div dir="${dirAttr}" style="width:100%;height:100%;display:grid;grid-template-columns:repeat(${cols},1fr);grid-template-rows:repeat(${gridRows},1fr);column-gap:${colGap}px;row-gap:${rowGap}px;font-family:${ff};color:${layer.color};">${cardsHtml}</div>`;
+    }
     if (layer.kind === 'text') {
       const txt = formatCase(layer.customText ?? 'Custom Text', layer.textTransform);
       const fs = Math.max(8, shortest * 0.032 * (layer.fontSizeScale || 1));
@@ -1060,6 +1355,20 @@
         const gHandles = dirs.map(([d,t,lf,cur]) => `<div class="handle" data-group-resize="${d}" style="top:${t};left:${lf};cursor:${cur};"></div>`).join('') +
           `<div class="rotate-handle" id="group-rotate-handle" title="Rotate Group">↻</div>`;
         html += `<div id="group-selection-box" class="group-box" style="left:${gb.x}%;top:${gb.y}%;width:${gb.width}%;height:${gb.height}%;">${gHandles}</div>`;
+      }
+    }
+
+    if (activeSnapGuides.length) {
+      for (const g of activeSnapGuides) {
+        if (g.axis === 'x') {
+          html += `<div class="snap-guide" style="left:${g.pos}%;top:0;bottom:0;border-left:1px dashed rgba(56,189,248,0.6);"></div>`;
+          html += `<div class="snap-guide" style="left:${g.pos}%;top:${g.s}%;height:${Math.max(1,g.e-g.s)}%;width:2px;margin-left:-1px;background:#38bdf8;"></div>`;
+          html += `<div class="snap-guide mono" style="left:${g.pos}%;top:${Math.max(2,Math.min(92,g.s+2))}%;transform:translateX(4px);background:#0284c7;color:#fff;font-size:9px;padding:1px 4px;border-radius:3px;white-space:nowrap;">${escHtml(g.lbl)}</div>`;
+        } else {
+          html += `<div class="snap-guide" style="top:${g.pos}%;left:0;right:0;border-top:1px dashed rgba(56,189,248,0.6);"></div>`;
+          html += `<div class="snap-guide" style="top:${g.pos}%;left:${g.s}%;width:${Math.max(1,g.e-g.s)}%;height:2px;margin-top:-1px;background:#38bdf8;"></div>`;
+          html += `<div class="snap-guide mono" style="top:${g.pos}%;left:${Math.max(2,Math.min(82,g.s+2))}%;transform:translateY(-16px);background:#0284c7;color:#fff;font-size:9px;padding:1px 4px;border-radius:3px;white-space:nowrap;">${escHtml(g.lbl)}</div>`;
+        }
       }
     }
 
@@ -1193,10 +1502,23 @@
 
     if (drag.type === 'move') {
       const set = new Set(drag.initIds);
-      const next = drag.initLayers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, x: Math.round((l.x+dxPct)*100)/100, y: Math.round((l.y+dyPct)*100)/100 });
+      const moving = drag.initLayers.filter(l => set.has(l.id) && !l.locked);
+      const gb = getGroupBounds(moving);
+      let adjDx = dxPct, adjDy = dyPct;
+      if (state.snapEnabled && gb && !e.shiftKey) {
+        const others = drag.initLayers.filter(l => !set.has(l.id));
+        const res = computeStandaloneSnap({ x: gb.x + dxPct, y: gb.y + dyPct, width: gb.width, height: gb.height }, others, 1.1);
+        adjDx = res.x - gb.x;
+        adjDy = res.y - gb.y;
+        activeSnapGuides = res.guides;
+      } else {
+        activeSnapGuides = [];
+      }
+      const next = drag.initLayers.map(l => (!set.has(l.id) || l.locked) ? l : { ...l, x: Math.round((l.x+adjDx)*100)/100, y: Math.round((l.y+adjDy)*100)/100 });
       syncSystemicAcrossMonths(next);
       renderStage();
     } else if (drag.type === 'resize') {
+      activeSnapGuides = [];
       const orig = drag.initLayers.find(l => l.id === drag.lid);
       let { x, y, width, height } = orig;
       const h = drag.handle;
@@ -1246,6 +1568,7 @@
   window.addEventListener('pointerup', () => {
     if (!drag) return;
     const d = drag; drag = null;
+    activeSnapGuides = [];
     if (d.type === 'marquee') {
       d.mBox.remove();
       if (d.rect.width > 1.2 || d.rect.height > 1.2) {
@@ -1255,6 +1578,7 @@
         state.selectedIds = [];
       }
     }
+    saveStandaloneSession('Canvas Transform', false);
     renderAll();
   });
 
@@ -1337,7 +1661,9 @@
     pushHistory();
     const m = state.months[state.selectedMonth];
     const maxZ = m.layers.reduce((acc, l) => Math.max(acc, l.zIndex), 0);
-    const defs = defaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h);
+    const defs = kind === 'yearlyGrid'
+      ? yearlyDefaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h)
+      : defaultLayers(m.theme, state.aspectRatio.w, state.aspectRatio.h);
     let nl = defs.find(d => d.kind === kind);
     if (nl) {
       nl = { ...nl, id: nextId(kind), zIndex: maxZ + 1 };
@@ -1358,10 +1684,10 @@
 
   function toggleGridShortcut() {
     const layers = state.months[state.selectedMonth].layers;
-    const g = layers.find(l => l.kind === 'calendarGrid');
+    const g = layers.find(l => l.kind === 'calendarGrid' || l.kind === 'yearlyGrid');
     if (!g) return;
     pushHistory();
-    syncSystemicAcrossMonths(layers.map(l => l.kind === 'calendarGrid' ? { ...l, visible: !g.visible } : l));
+    syncSystemicAcrossMonths(layers.map(l => (l.kind === 'calendarGrid' || l.kind === 'yearlyGrid') ? { ...l, visible: !g.visible } : l));
     renderAll();
   }
 
@@ -1447,12 +1773,22 @@
     state.aspectRatio = { ...ratio };
     if (state.autoReflow) {
       state.months.forEach(m => {
-        const tmpl = new Map(defaultLayers(m.theme, ratio.w, ratio.h).map(t => [t.kind, t]));
-        m.layers = m.layers.map(l => {
-          const match = tmpl.get(l.kind);
-          if (match) return { ...l, x:match.x, y:match.y, width:match.width, height:match.height, rotation:0 };
-          return l;
-        });
+        const hasY = m.layers.some(l => l.kind === 'yearlyGrid');
+        if (hasY) {
+          const tmpl = new Map(yearlyDefaultLayers(m.theme, ratio.w, ratio.h).map(t => [t.kind === 'yearlyGrid' ? 'yearlyGrid' : t.id, t]));
+          m.layers = m.layers.map(l => {
+            const match = tmpl.get(l.kind === 'yearlyGrid' ? 'yearlyGrid' : l.id);
+            if (match) return { ...l, x:match.x, y:match.y, width:match.width, height:match.height, rotation:0 };
+            return l;
+          });
+        } else {
+          const tmpl = new Map(defaultLayers(m.theme, ratio.w, ratio.h).map(t => [t.kind, t]));
+          m.layers = m.layers.map(l => {
+            const match = tmpl.get(l.kind);
+            if (match) return { ...l, x:match.x, y:match.y, width:match.width, height:match.height, rotation:0 };
+            return l;
+          });
+        }
       });
     }
     renderAll();
@@ -1466,7 +1802,13 @@
     if (state.leftTab === 'layers') {
       const ordered = [...m.layers].sort((a,b) => b.zIndex - a.zIndex);
       const present = new Set(m.layers.map(l => l.kind));
-      const coreOpts = [['monthTitle','Month Title'],['yearLabel','Year Label'],['miniCalendar','Next Month Mini'],['weekdayHeader','Weekday Header'],['calendarGrid','Calendar Grid']].filter(([k]) => !present.has(k));
+      const baseCore = (state.calendarMode === 'yearly')
+        ? [['yearLabel','Poster Year Title'],['yearlyGrid','12-Month Calendar Grid']]
+        : [['monthTitle','Month Title'],['yearLabel','Year Label'],['miniCalendar','Next Month Mini'],['weekdayHeader','Weekday Header'],['calendarGrid','Calendar Grid']];
+      const coreOpts = baseCore.filter(([k]) => !present.has(k));
+
+      const allLocked = m.layers.length > 0 && m.layers.every(l => l.locked);
+      const allUnlocked = m.layers.length > 0 && m.layers.every(l => !l.locked);
 
       el.innerHTML = `
         <div>
@@ -1476,6 +1818,10 @@
             <button type="button" class="btn btn-xs" id="add-shape-btn">+ Shape</button>
             <button type="button" class="btn btn-xs" id="add-img-btn">+ Image</button>
             <button type="button" class="btn btn-xs" id="add-sticker-btn">+ Sticker</button>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:6px;margin-top:6px;">
+            <button type="button" class="btn btn-xs" id="btn-lock-all" ${allLocked?'disabled':''}>Lock All</button>
+            <button type="button" class="btn btn-xs" id="btn-unlock-all" ${allUnlocked?'disabled':''}>Unlock All</button>
           </div>
           ${state.selectedIds.length >= 2 ? `<div style="margin-top:8px;padding:8px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);display:flex;flex-direction:column;gap:6px;">
             <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1531,6 +1877,16 @@
         state.leftTab = 'stickers';
         document.querySelectorAll('[data-left-tab]').forEach(x => x.classList.toggle('active', x.dataset.leftTab === 'stickers'));
         renderLeftPanel();
+      };
+      el.querySelector('#btn-lock-all').onclick = () => {
+        pushHistory('Lock All Layers');
+        syncSystemicAcrossMonths(m.layers.map(l => ({ ...l, locked: true })));
+        renderAll();
+      };
+      el.querySelector('#btn-unlock-all').onclick = () => {
+        pushHistory('Unlock All Layers');
+        syncSystemicAcrossMonths(m.layers.map(l => ({ ...l, locked: false })));
+        renderAll();
       };
       if (state.selectedIds.length >= 2) {
         el.querySelector('#btn-group-sel').onclick = () => {
@@ -1692,10 +2048,15 @@
     const filteredRatios = RATIOS.filter(r => state.ratioCat === 'All' || getOrientation(r.w, r.h) === state.ratioCat);
     el.innerHTML = `
       <div>
+        <div class="section-title"><span>Calendar Format</span><span class="mono" style="color:var(--muted);">${state.calendarMode==='yearly'?'1P Poster':'12P Planner'}</span></div>
+        <div class="field-grid" style="margin-bottom:12px;">
+          <button type="button" id="cs-mode-monthly" class="btn btn-xs" style="justify-content:center;padding:8px;${state.calendarMode!=='yearly'?'border-color:var(--accent);background:var(--accent-soft);':''}">12P Monthly Planner</button>
+          <button type="button" id="cs-mode-yearly" class="btn btn-xs" style="justify-content:center;padding:8px;${state.calendarMode==='yearly'?'border-color:var(--accent);background:var(--accent-soft);':''}">1P All-12 Poster</button>
+        </div>
         <div class="section-title"><span>Calendar Settings</span><span class="mono" style="color:var(--muted);">1900–2500</span></div>
         <div class="field-grid">
           <div><span class="field-label">Year (1900–2500)</span><input id="inp-year" type="number" class="input mono" value="${state.year}" min="1900" max="2500" /></div>
-          <div><span class="field-label">Month</span><select id="inp-month" class="input">${UI_MONTHS.map((mn,i)=>`<option value="${i}" ${i===state.selectedMonth?'selected':''}>${mn}</option>`).join('')}</select></div>
+          <div><span class="field-label">${state.calendarMode==='yearly'?'Theme Palette Ref':'Month'}</span><select id="inp-month" class="input">${UI_MONTHS.map((mn,i)=>`<option value="${i}" ${i===state.selectedMonth?'selected':''}>${mn}</option>`).join('')}</select></div>
           <div style="grid-column:span 2;"><span class="field-label">Calendar Language (20 Native Scripts)</span><select id="inp-lang" class="input">${LANGUAGES.map(l=>`<option value="${l.code}" ${l.code===state.language?'selected':''}>${l.label}</option>`).join('')}</select></div>
           <div><span class="field-label">Title Format</span><select id="inp-tfmt" class="input"><option value="short" ${state.titleFormat==='short'?'selected':''}>Short</option><option value="full" ${state.titleFormat==='full'?'selected':''}>Full</option></select></div>
           <div><span class="field-label">Week Starts</span><select id="inp-wstart" class="input"><option value="0" ${state.weekStart===0?'selected':''}>Sunday (US)</option><option value="1" ${state.weekStart===1?'selected':''}>Monday</option></select></div>
@@ -1752,6 +2113,8 @@
         </div>` : ''}
       </div>`;
 
+    el.querySelector('#cs-mode-monthly').onclick = () => switchCalendarMode('monthly');
+    el.querySelector('#cs-mode-yearly').onclick = () => switchCalendarMode('yearly');
     el.querySelector('#inp-year').onchange = (e) => { pushHistory(); state.year = Math.max(MIN_YEAR, Math.min(MAX_YEAR, Math.round(Number(e.target.value)||2027))); renderAll(); };
     el.querySelector('#inp-month').onchange = (e) => { state.selectedMonth = Number(e.target.value); renderAll(); };
     el.querySelector('#inp-lang').onchange = (e) => { pushHistory(); state.language = e.target.value; renderAll(); };
@@ -1869,7 +2232,7 @@
     }
 
     const l = sel[0];
-    const hasTypo = ['monthTitle','yearLabel','weekdayHeader','miniCalendar','calendarGrid','text'].includes(l.kind);
+    const hasTypo = ['monthTitle','yearLabel','weekdayHeader','miniCalendar','calendarGrid','yearlyGrid','text'].includes(l.kind);
     const opPct = Math.round((l.opacity ?? 1) * 100);
     el.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid var(--border);padding-bottom:8px;">
@@ -1937,6 +2300,20 @@
         </div>
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="igmoon" ${l.showMoons!==false?'checked':''}/> Show moon phases</label>
         <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="igwknd" ${l.weekendTint?'checked':''}/> Highlight weekends</label>
+      </div>` : ''}
+      ${l.kind==='yearlyGrid' ? `<div style="border-top:1px solid var(--border);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+        <div class="section-title"><span>12-Month Calendar Settings</span></div>
+        <div>
+          <span class="field-label">Month Titles Font (JAN–DEC)</span>
+          <button type="button" id="btn-open-ytitle-fonts" class="btn" style="width:100%;justify-content:space-between;font-family:${fontStack(l.yearlyMonthTitleFontFamily || l.fontFamily)};"><span>${l.yearlyMonthTitleFontFamily || l.fontFamily}</span><span style="font-size:10px;color:var(--muted);">78 fonts ▾</span></button>
+        </div>
+        <div class="field-grid">
+          <div><span class="field-label">Columns Layout</span><select id="iycols" class="input"><option value="auto" ${(!l.yearlyColumns||l.yearlyColumns==='auto')?'selected':''}>Auto Fit</option><option value="3" ${l.yearlyColumns===3?'selected':''}>3 Cols × 4 Rows</option><option value="4" ${l.yearlyColumns===4?'selected':''}>4 Cols × 3 Rows</option><option value="6" ${l.yearlyColumns===6?'selected':''}>6 Cols × 2 Rows</option><option value="2" ${l.yearlyColumns===2?'selected':''}>2 Cols × 6 Rows</option></select></div>
+          <div><span class="field-label">Month Header</span><select id="iyhdr" class="input"><option value="rule" ${(!l.yearlyHeaderStyle||l.yearlyHeaderStyle==='rule')?'selected':''}>Bottom Rule</option><option value="underline" ${l.yearlyHeaderStyle==='underline'?'selected':''}>Underline</option><option value="minimal" ${l.yearlyHeaderStyle==='minimal'?'selected':''}>Clean Minimal</option></select></div>
+        </div>
+        <div><span class="field-label">Day Number Scale (${Math.round((l.dayNumberSize??1)*100)}%)</span><input id="iydsz" type="range" min="0.7" max="1.4" step="0.05" value="${l.dayNumberSize??1}" style="width:100%;" /></div>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="iywknd" ${l.weekendTint!==false?'checked':''}/> Highlight weekend days</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" id="iydots" ${l.yearlyShowSpecialDots!==false?'checked':''}/> Show holiday &amp; special-day dots</label>
       </div>` : ''}`;
 
     el.querySelector('#ins-lock').onclick = () => updateLayerProp(l.id, { locked: !l.locked });
@@ -1965,7 +2342,7 @@
       el.querySelector('#icolhex').onchange = e => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) updateLayerProp(l.id, { colorRole:'custom', color:e.target.value.toLowerCase() }); };
     }
     if (hasTypo) {
-      el.querySelector('#btn-open-fonts').onclick = (e) => openFontPopover(e.currentTarget, l.id);
+      el.querySelector('#btn-open-fonts').onclick = (e) => openFontPopover(e.currentTarget, l.id, 'fontFamily');
       el.querySelector('#ifscale').oninput = e => { l.fontSizeScale = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
       el.querySelector('#ilsp').oninput = e => { l.letterSpacing = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
       el.querySelectorAll('[data-talign]').forEach(b => b.onclick = () => updateLayerProp(l.id, { textAlign: b.dataset.talign }));
@@ -1979,13 +2356,24 @@
       el.querySelector('#igmoon').onchange = e => updateLayerProp(l.id, { showMoons: e.target.checked });
       el.querySelector('#igwknd').onchange = e => updateLayerProp(l.id, { weekendTint: e.target.checked });
     }
+    if (l.kind === 'yearlyGrid') {
+      const yFontBtn = el.querySelector('#btn-open-ytitle-fonts');
+      if (yFontBtn) yFontBtn.onclick = (e) => openFontPopover(e.currentTarget, l.id, 'yearlyMonthTitleFontFamily');
+      el.querySelector('#iycols').onchange = e => updateLayerProp(l.id, { yearlyColumns: e.target.value === 'auto' ? 'auto' : Number(e.target.value) });
+      el.querySelector('#iyhdr').onchange = e => updateLayerProp(l.id, { yearlyHeaderStyle: e.target.value });
+      el.querySelector('#iydsz').oninput = e => { l.dayNumberSize = Number(e.target.value); syncSystemicAcrossMonths(layers); renderStage(); };
+      el.querySelector('#iywknd').onchange = e => updateLayerProp(l.id, { weekendTint: e.target.checked });
+      el.querySelector('#iydots').onchange = e => updateLayerProp(l.id, { yearlyShowSpecialDots: e.target.checked });
+    }
   }
 
   // --- Font Picker Popover ---
   let fontTargetLayerId = null;
+  let fontTargetProp = 'fontFamily';
   let fontCat = 'All';
-  function openFontPopover(btn, lid) {
+  function openFontPopover(btn, lid, prop) {
     fontTargetLayerId = lid;
+    fontTargetProp = prop || 'fontFamily';
     const pop = document.getElementById('font-popover');
     const r = btn.getBoundingClientRect();
     const w = Math.max(r.width, 280);
@@ -2006,13 +2394,14 @@
     document.getElementById('font-cat-chips').innerHTML = FONT_CATS.map(c => `<button type="button" class="chip ${fontCat===c?'active':''}" data-fc="${c}">${c}</button>`).join('');
     document.querySelectorAll('[data-fc]').forEach(b => b.onclick = () => { fontCat = b.dataset.fc; renderFontList(); });
     const list = FONTS.filter(f => (fontCat==='All' || f.category===fontCat) && (!q || f.family.toLowerCase().includes(q)));
-    const curFont = state.months[state.selectedMonth].layers.find(l => l.id === fontTargetLayerId)?.fontFamily;
+    const targetL = state.months[state.selectedMonth].layers.find(l => l.id === fontTargetLayerId);
+    const curFont = targetL?.[fontTargetProp] || targetL?.fontFamily;
     document.getElementById('font-list').innerHTML = list.map(f => `<button type="button" class="font-item ${f.family===curFont?'active':''}" data-pick-font="${f.family}">
       <span style="font-size:10px;color:var(--muted);">${f.family} · ${f.category}</span>
       <span style="font-size:16px;font-family:'${f.family}',sans-serif;">JANUARY · 2027</span>
     </button>`).join('');
     document.querySelectorAll('[data-pick-font]').forEach(b => b.onclick = () => {
-      if (fontTargetLayerId) updateLayerProp(fontTargetLayerId, { fontFamily: b.dataset.pickFont });
+      if (fontTargetLayerId) updateLayerProp(fontTargetLayerId, { [fontTargetProp]: b.dataset.pickFont });
       document.getElementById('font-popover').classList.remove('open');
     });
   }
@@ -2028,6 +2417,28 @@
   function renderOverview() {
     const ov = document.getElementById('overview-workspace');
     const a = `${state.aspectRatio.w} / ${state.aspectRatio.h}`;
+    if (state.calendarMode === 'yearly') {
+      const m = state.months[state.selectedMonth];
+      const sorted = [...m.layers].filter(l=>l.visible).sort((x,y)=>x.zIndex-y.zIndex);
+      const pw = Math.min(720, Math.max(360, Math.round(520 * (state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h)))));
+      const ph = Math.round(pw / (state.aspectRatio.w / Math.max(0.1, state.aspectRatio.h)));
+      ov.innerHTML = `<div style="max-width:960px;margin:0 auto 14px auto;display:flex;justify-content:space-between;align-items:center;" class="no-print">
+        <div><h2 style="margin:0;font-size:15px;">${state.year} — Single-Page 12-Month Poster</h2><span style="color:var(--muted);font-size:12px;">All 12 months on 1 printable poster sheet (no planner boxes).</span></div>
+        <button type="button" class="btn btn-xs btn-primary" data-ov-edit="${state.selectedMonth}">Edit Poster</button>
+      </div>
+      <div style="display:flex;justify-content:center;">
+        <div class="mini-card-sheet" data-ov-month="${state.selectedMonth}" style="width:${pw}px;max-width:92vw;aspect-ratio:${a};background:${m.bg.color||m.theme.bg};">
+          ${m.bg.imageUrl?`<img src="${m.bg.imageUrl}" style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:${m.bg.imageOpacity};"/>`:''}
+          ${sorted.map(l => `<div style="position:absolute;left:${l.x}%;top:${l.y}%;width:${l.width}%;height:${l.height}%;opacity:${l.opacity};z-index:${l.zIndex};pointer-events:none;${l.rotation?`transform:rotate(${l.rotation}deg);`:''}">${buildLayerInnerHtml(l, state.selectedMonth, pw, ph)}</div>`).join('')}
+          <div class="brand-footer" style="font-size:9px;color:${m.theme.ink};">${BRAND_FOOTER}</div>
+        </div>
+      </div>`;
+      ov.querySelectorAll('[data-ov-month],[data-ov-edit]').forEach(el => {
+        el.onclick = () => { state.viewMode = 'editor'; renderAll(); };
+      });
+      ov.querySelectorAll('.mini-card-sheet').forEach(card => applyTitleAutoFit(card));
+      return;
+    }
     ov.innerHTML = `<div style="max-width:1280px;margin:0 auto 14px auto;display:flex;justify-content:space-between;align-items:center;" class="no-print">
       <div><h2 style="margin:0;font-size:15px;">${state.year} — 12-Month Print Overview</h2><span style="color:var(--muted);font-size:12px;">Click any month to edit it in the studio.</span></div>
     </div>
@@ -2199,6 +2610,61 @@
             ctx.restore();
           }
         }
+      } else if (l.kind === 'yearlyGrid') {
+        const cols = resolveYearlyCols(state.aspectRatio.w, state.aspectRatio.h, l.yearlyColumns);
+        const gridRows = Math.ceil(12 / cols);
+        const colGap = Math.max(4, lw * 0.022), rowGap = Math.max(4, lh * 0.024);
+        const blockW = (lw - colGap * (cols - 1)) / cols;
+        const blockH = (lh - rowGap * (gridRows - 1)) / gridRows;
+        const mTitleCol = l.yearlyMonthTitleColor || m.theme.title || l.color;
+        const dotAccent = l.weekendTintColor || m.theme.accent || l.color;
+        const headerStyle = l.yearlyHeaderStyle || 'rule';
+        const showDots = l.yearlyShowSpecialDots !== false;
+        const wkLabels = getLangWeekdays(state.language, state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat, state.weekStart);
+        const titleFF = l.yearlyMonthTitleFontFamily ? fontStack(l.yearlyMonthTitleFontFamily) : ff;
+        const titleFW = l.yearlyMonthTitleFontWeight ?? 800;
+        const headFs = Math.max(5.5, Math.min(blockW * 0.105, blockH * 0.14) * (l.fontSizeScale || 1));
+        const wkFs = Math.max(4, Math.min(blockW * 0.062, blockH * 0.085) * (l.fontSizeScale || 1));
+        const dayFs = Math.max(4.5, Math.min(blockW / 7 * 0.56, (blockH * 0.72) / 6 * 0.64) * (l.dayNumberSize ?? 1) * (l.fontSizeScale || 1));
+        const lineW = Math.max(0.6, ((l.borderWidth ?? 0.8) / 1000) * shortest);
+        for (let mIdx = 0; mIdx < 12; mIdx++) {
+          const gc = mIdx % cols, gr = Math.floor(mIdx / cols);
+          const bx = lx + gc * (blockW + colGap), by = ly + gr * (blockH + rowGap);
+          const headerH = headFs * 1.38, wkH = wkFs * 1.55;
+          const cellsTop = by + headerH + wkH;
+          const cellW = blockW / 7, cellH = Math.max(4, (blockH - headerH - wkH) / 6);
+          const mTitle = formatCase(getMonthTitleText(state.language, mIdx, state.titleFormat), l.textTransform);
+          ctx.fillStyle = mTitleCol; ctx.font = `${titleFW} ${headFs}px ${titleFF}`; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          ctx.fillText(mTitle, bx, by, blockW);
+          if (headerStyle === 'rule') {
+            ctx.strokeStyle = mTitleCol; ctx.lineWidth = lineW;
+            ctx.beginPath(); ctx.moveTo(bx, by + headerH * 0.88); ctx.lineTo(bx + blockW, by + headerH * 0.88); ctx.stroke();
+          }
+          ctx.font = `700 ${wkFs}px ${ff}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          for (let c = 0; c < 7; c++) {
+            ctx.save(); ctx.globalAlpha *= 0.62; ctx.fillStyle = l.color;
+            ctx.fillText(formatCase(wkLabels[c], l.textTransform), bx + cellW * (c + 0.5), by + headerH + wkH * 0.45, cellW);
+            ctx.restore();
+          }
+          const dim = getDaysInMonth(state.year, mIdx), first = getFirstOffset(state.year, mIdx, state.weekStart);
+          for (let d = 1; d <= dim; d++) {
+            const idx = first + d - 1, r = Math.floor(idx / 7), c = idx % 7;
+            const cx = bx + cellW * (c + 0.5), cy = cellsTop + cellH * (r + 0.48);
+            const jsDay = (state.weekStart + c) % 7;
+            const isWknd = l.weekendTint && (jsDay === 0 || jsDay === 6);
+            ctx.fillStyle = isWknd ? dotAccent : l.color;
+            ctx.font = `${isWknd ? 700 : 600} ${dayFs}px ${ff}`;
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.fillText(String(d), cx, cy);
+            if (showDots) {
+              const sdMatch = (state.customSpecialDays || []).find(sd => sd.month === mIdx && sd.day === d && (sd.isAnnual !== false || sd.year === state.year));
+              if (sdMatch || holidays[`${mIdx}-${d}`]) {
+                ctx.fillStyle = sdMatch?.color || dotAccent;
+                ctx.beginPath(); ctx.arc(cx, cy + dayFs * 0.64, Math.max(1.2, dayFs * 0.14), 0, Math.PI * 2); ctx.fill();
+              }
+            }
+          }
+        }
       } else if (l.kind === 'text') {
         const fs = shortest*0.032*(l.fontSizeScale||1), pad = ((l.textPadding??8)/1000)*shortest;
         ctx.font = `${l.fontWeight||600} ${fs}px ${ff}`; ctx.fillStyle=l.color; ctx.textBaseline='top'; ctx.textAlign=l.textAlign||'left';
@@ -2324,6 +2790,45 @@
             if (rawN) inner += `<text x="${(cx+pad).toFixed(1)}" y="${(cy+pad+dayFs*1.3+noteFs*0.85).toFixed(1)}" font-family="${esc(ff)}" font-size="${noteFs.toFixed(1)}" font-weight="600" fill="${esc(l.color)}">${esc(formatCase(rawN,l.textTransform))}</text>`;
           }
         }
+      } else if (l.kind === 'yearlyGrid') {
+        const cols = resolveYearlyCols(state.aspectRatio.w, state.aspectRatio.h, l.yearlyColumns);
+        const gridRows = Math.ceil(12 / cols);
+        const colGap = Math.max(4, lw * 0.022), rowGap = Math.max(4, lh * 0.024);
+        const blockW = (lw - colGap * (cols - 1)) / cols;
+        const blockH = (lh - rowGap * (gridRows - 1)) / gridRows;
+        const mTitleCol = l.yearlyMonthTitleColor || m.theme.title || l.color;
+        const dotAccent = l.weekendTintColor || m.theme.accent || l.color;
+        const headerStyle = l.yearlyHeaderStyle || 'rule';
+        const showDots = l.yearlyShowSpecialDots !== false;
+        const wkLabels = getLangWeekdays(state.language, state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat, state.weekStart);
+        const titleFF = l.yearlyMonthTitleFontFamily ? fontStack(l.yearlyMonthTitleFontFamily) : ff;
+        const titleFW = l.yearlyMonthTitleFontWeight ?? 800;
+        const headFs = Math.max(5.5, Math.min(blockW * 0.105, blockH * 0.14) * (l.fontSizeScale || 1));
+        const wkFs = Math.max(4, Math.min(blockW * 0.062, blockH * 0.085) * (l.fontSizeScale || 1));
+        const dayFs = Math.max(4.5, Math.min(blockW / 7 * 0.56, (blockH * 0.72) / 6 * 0.64) * (l.dayNumberSize ?? 1) * (l.fontSizeScale || 1));
+        const lineW = Math.max(0.6, ((l.borderWidth ?? 0.8) / 1000) * shortest);
+        for (let mIdx = 0; mIdx < 12; mIdx++) {
+          const gc = mIdx % cols, gr = Math.floor(mIdx / cols);
+          const bx = lx + gc * (blockW + colGap), by = ly + gr * (blockH + rowGap);
+          const headerH = headFs * 1.38, wkH = wkFs * 1.55, cellsTop = by + headerH + wkH;
+          const cellW = blockW / 7, cellH = Math.max(4, (blockH - headerH - wkH) / 6);
+          const mTitle = formatCase(getMonthTitleText(state.language, mIdx, state.titleFormat), l.textTransform);
+          inner += `<text x="${bx.toFixed(1)}" y="${(by+headFs*0.9).toFixed(1)}" font-family="${esc(titleFF)}" font-size="${headFs.toFixed(1)}" font-weight="${titleFW}" fill="${esc(mTitleCol)}">${esc(mTitle)}</text>`;
+          if (headerStyle === 'rule') inner += `<line x1="${bx.toFixed(1)}" y1="${(by+headerH*0.88).toFixed(1)}" x2="${(bx+blockW).toFixed(1)}" y2="${(by+headerH*0.88).toFixed(1)}" stroke="${esc(mTitleCol)}" stroke-width="${lineW.toFixed(2)}"/>`;
+          for (let c = 0; c < 7; c++) inner += `<text x="${(bx+cellW*(c+0.5)).toFixed(1)}" y="${(by+headerH+wkH*0.6).toFixed(1)}" font-family="${esc(ff)}" font-size="${wkFs.toFixed(1)}" font-weight="700" fill="${esc(l.color)}" opacity="0.62" text-anchor="middle">${esc(formatCase(wkLabels[c],l.textTransform))}</text>`;
+          const dim = getDaysInMonth(state.year, mIdx), first = getFirstOffset(state.year, mIdx, state.weekStart);
+          for (let d = 1; d <= dim; d++) {
+            const idx = first + d - 1, r = Math.floor(idx / 7), c = idx % 7;
+            const cx = bx + cellW * (c + 0.5), cy = cellsTop + cellH * (r + 0.55);
+            const jsDay = (state.weekStart + c) % 7;
+            const colD = l.weekendTint && (jsDay === 0 || jsDay === 6) ? dotAccent : l.color;
+            inner += `<text x="${cx.toFixed(1)}" y="${(cy+dayFs*0.32).toFixed(1)}" font-family="${esc(ff)}" font-size="${dayFs.toFixed(1)}" font-weight="600" fill="${esc(colD)}" text-anchor="middle">${d}</text>`;
+            if (showDots) {
+              const sdMatch = (state.customSpecialDays || []).find(sd => sd.month === mIdx && sd.day === d && (sd.isAnnual !== false || sd.year === state.year));
+              if (sdMatch || holidays[`${mIdx}-${d}`]) inner += `<circle cx="${cx.toFixed(1)}" cy="${(cy+dayFs*0.72).toFixed(1)}" r="${Math.max(1.2,dayFs*0.14).toFixed(1)}" fill="${esc(sdMatch?.color||dotAccent)}"/>`;
+            }
+          }
+        }
       } else if (l.kind === 'text') {
         const fs=shortest*0.032*(l.fontSizeScale||1);
         inner = `<text x="${lx.toFixed(1)}" y="${(ly+fs).toFixed(1)}" font-family="${esc(ff)}" font-size="${fs.toFixed(1)}" fill="${esc(l.color)}">${esc(l.customText||'Custom Text')}</text>`;
@@ -2342,17 +2847,23 @@
   }
 
   function generateListingSpecText() {
+    const isY = state.calendarMode === 'yearly';
     const pal = PALETTES.find(p => p.id === state.activePaletteId) || PALETTES[0];
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, Number(document.getElementById('export-dpi')?.value||300));
     const shop = (state.shopName || 'musicposter.shop').trim() || 'musicposter.shop';
-    const font = state.months[state.selectedMonth].layers.find(l => l.kind === 'monthTitle')?.fontFamily || 'Dela Gothic One';
+    const curL = state.months[state.selectedMonth].layers;
+    const font = (isY
+      ? curL.find(l => l.kind === 'yearlyGrid')?.yearlyMonthTitleFontFamily || curL.find(l => l.kind === 'yearLabel')?.fontFamily
+      : curL.find(l => l.kind === 'monthTitle')?.fontFamily) || 'Dela Gothic One';
     const monthLines = state.months.map((m, i) => `${UI_MONTHS[i]} — ${pal.name} — BG ${m.theme.bg} · Title ${m.theme.title} · Ink ${m.theme.ink} · Accent ${m.theme.accent}`);
     return [
       'TITLE:',
-      `${state.year} Printable Wall Calendar | ${pal.name} | Minimalist Monthly Planner | Instant Download`,
+      isY
+        ? `${state.year} Single Page 12-Month Calendar | ${pal.name} | All 12 Months Minimalist Wall Poster | Instant Download`
+        : `${state.year} Printable Wall Calendar | ${pal.name} | Minimalist Monthly Planner | Instant Download`,
       '',
       '✦ WHAT YOU GET ✦',
-      `• 12 monthly pages for ${state.year}`,
+      isY ? `• 1 single-page yearly poster featuring all 12 months of ${state.year}` : `• 12 monthly pages for ${state.year}`,
       `• 20 languages with native scripts`,
       `• Print size: ${state.aspectRatio.label} (${dims.widthIn}"×${dims.heightIn}") at ${dims.dpi} DPI`,
       `• File formats: PNG, JPEG, PDF & SVG`,
@@ -2362,7 +2873,7 @@
       '✦ DESIGN DETAILS ✦',
       `Theme: ${pal.name} (${pal.category}) / Font: ${font}`,
       '',
-      '✦ MONTH BY MONTH ✦',
+      isY ? '✦ POSTER PALETTE & COLORWAY ✦' : '✦ MONTH BY MONTH ✦',
       ...monthLines,
       '',
       '✦ PLEASE NOTE ✦',
@@ -2383,12 +2894,14 @@
   }
 
   async function runExport() {
-    const scope = document.getElementById('export-scope').value;
+    const isY = state.calendarMode === 'yearly';
+    const scope = isY ? 'current' : document.getElementById('export-scope').value;
     const dpi = Number(document.getElementById('export-dpi').value);
     const status = document.getElementById('export-status');
     status.textContent = 'Generating print file...';
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
     const indices = scope === 'all' ? Array.from({length:12},(_,i)=>i) : [state.selectedMonth];
+    const slug = (mIdx) => isY ? '12-months-single-page' : UI_MONTHS[mIdx].toLowerCase();
 
     if (document.getElementById('chk-include-txt')?.checked) {
       const txt = document.getElementById('export-spec-textarea')?.value || generateListingSpecText();
@@ -2398,7 +2911,7 @@
     if (exportFmt === 'svg') {
       for (const mIdx of indices) {
         const svg = buildMonthSvg(mIdx);
-        downloadBlob(new Blob([svg], { type:'image/svg+xml' }), `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in.svg`);
+        downloadBlob(new Blob([svg], { type:'image/svg+xml' }), `podsypro-${state.year}-${slug(mIdx)}-40in.svg`);
       }
       status.textContent = 'SVG exported.';
       return;
@@ -2411,12 +2924,12 @@
         const cv = await renderMonthToCanvas(mIdx, rw, rh);
         if (exportFmt === 'jpeg') {
           const rawBlob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.94));
-          downloadBlob(rawBlob, `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in-${dpi}dpi.jpg`);
+          downloadBlob(rawBlob, `podsypro-${state.year}-${slug(mIdx)}-40in-${dpi}dpi.jpg`);
         } else {
           const rawBlob = await new Promise(r => cv.toBlob(r, 'image/png'));
           const bytes = new Uint8Array(await rawBlob.arrayBuffer());
           const withDpi = injectPngPhys(bytes, dpi);
-          downloadBlob(new Blob([withDpi], { type:'image/png' }), `podsypro-${state.year}-${UI_MONTHS[mIdx].toLowerCase()}-40in-${dpi}dpi.png`);
+          downloadBlob(new Blob([withDpi], { type:'image/png' }), `podsypro-${state.year}-${slug(mIdx)}-40in-${dpi}dpi.png`);
         }
       }
       status.textContent = `${exportFmt.toUpperCase()} exported (${dims.widthIn}" × ${dims.heightIn}" @ ${dpi} DPI).`;
@@ -2436,7 +2949,7 @@
         pages.push({ w: rw, h: rh, jpeg });
       }
       const pdfBlob = buildPdfFromJpegs(pages, dims.widthIn, dims.heightIn);
-      downloadBlob(pdfBlob, `podsypro-${state.year}-${scope==='all'?'12-months':UI_MONTHS[state.selectedMonth].toLowerCase()}-40in.pdf`);
+      downloadBlob(pdfBlob, `podsypro-${state.year}-${isY?'12-months-single-page':(scope==='all'?'12-months':UI_MONTHS[state.selectedMonth].toLowerCase())}-40in.pdf`);
       status.textContent = `PDF exported (${dims.widthIn}" × ${dims.heightIn}").`;
     }
   }
@@ -2451,8 +2964,11 @@
   // --- Wire Static UI Controls ---
   function renderAll() {
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, 300);
-    document.getElementById('spec-summary').textContent = `${state.year} · ${UI_MONTHS[state.selectedMonth]} · ${dims.widthIn}" × ${dims.heightIn}" · 300 DPI`;
-    document.getElementById('active-month-label').textContent = `${UI_MONTHS[state.selectedMonth]} ${state.year}`;
+    const isY = state.calendarMode === 'yearly';
+    document.getElementById('spec-summary').textContent = `${state.year} · ${isY?'1P All-12':UI_MONTHS[state.selectedMonth]} · ${dims.widthIn}" × ${dims.heightIn}" · 300 DPI`;
+    document.getElementById('active-month-label').textContent = isY ? `${state.year} (All 12)` : `${UI_MONTHS[state.selectedMonth]} ${state.year}`;
+    document.getElementById('mode-monthly-btn').classList.toggle('active', !isY);
+    document.getElementById('mode-yearly-btn').classList.toggle('active', isY);
     document.getElementById('btn-undo').disabled = history.length === 0;
     document.getElementById('btn-redo').disabled = redoStack.length === 0;
     const scrub = document.getElementById('history-scrubber');
@@ -2463,7 +2979,7 @@
       scrub.disabled = total === 0;
     }
     const mCur = state.months[state.selectedMonth];
-    const gridOn = mCur.layers.some(l => l.kind === 'calendarGrid' && l.visible);
+    const gridOn = mCur.layers.some(l => (l.kind === 'calendarGrid' || l.kind === 'yearlyGrid') && l.visible);
     const selLocked = state.selectedIds.length > 0 && mCur.layers.some(l => state.selectedIds.includes(l.id) && l.locked);
     const gridBtn = document.getElementById('btn-grid-toggle');
     const lockBtn = document.getElementById('btn-lock-toggle');
@@ -2489,10 +3005,13 @@
     } else {
       renderOverview();
     }
+    updateSessionBadge();
   }
 
   document.getElementById('nav-editor').onclick = () => { state.viewMode = 'editor'; renderAll(); };
   document.getElementById('nav-overview').onclick = () => { state.viewMode = 'grid'; renderAll(); };
+  document.getElementById('mode-monthly-btn').onclick = () => switchCalendarMode('monthly');
+  document.getElementById('mode-yearly-btn').onclick = () => switchCalendarMode('yearly');
   document.getElementById('btn-grid-toggle').onclick = toggleGridShortcut;
   document.getElementById('btn-lock-toggle').onclick = toggleLockShortcut;
   document.getElementById('btn-prev-month').onclick = () => { state.selectedMonth = (state.selectedMonth + 11) % 12; renderAll(); };
@@ -2543,9 +3062,15 @@
   });
 
   document.getElementById('btn-open-export').onclick = () => {
+    const isY = state.calendarMode === 'yearly';
+    const scopeSel = document.getElementById('export-scope');
+    if (scopeSel) {
+      scopeSel.disabled = isY;
+      if (isY) scopeSel.value = 'current';
+    }
     const dpi = Number(document.getElementById('export-dpi').value);
     const dims = computePrintDims(state.aspectRatio.w, state.aspectRatio.h, dpi);
-    document.getElementById('export-spec-box').innerHTML = `Physical: ${dims.widthIn}" × ${dims.heightIn}" (40" shortest side)<br/>Resolution: ${dims.widthPx.toLocaleString()} × ${dims.heightPx.toLocaleString()} px @ ${dpi} DPI`;
+    document.getElementById('export-spec-box').innerHTML = `Physical: ${dims.widthIn}" × ${dims.heightIn}" (40" shortest side)${isY?' · 1 Single Poster Page (All 12 Months)':''}<br/>Resolution: ${dims.widthPx.toLocaleString()} × ${dims.heightPx.toLocaleString()} px @ ${dpi} DPI`;
     document.getElementById('export-spec-textarea').value = generateListingSpecText();
     renderExportPreviewThumb();
     document.getElementById('export-modal').classList.add('open');
@@ -2625,10 +3150,39 @@
     if (e.key==='Escape') { state.selectedIds = []; renderAll(); }
   });
 
+  function renderSessionModalList() {
+    const list = loadStandaloneSessions();
+    document.getElementById('session-modal-meta').textContent = `${list.length} / ${MAX_SESSION_SNAPSHOTS} saved states`;
+    const box = document.getElementById('session-list');
+    if (!list.length) {
+      box.innerHTML = `<div style="padding:18px;text-align:center;font-size:12px;color:var(--muted);border:1px solid var(--border);border-radius:8px;">No session snapshots yet.</div>`;
+      return;
+    }
+    box.innerHTML = list.map((s, idx) => `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--bg-elev);">
+      <div>
+        <div style="font-size:12px;font-weight:600;">${escHtml(s.label)} ${idx===0?'<span class="mono" style="font-size:10px;color:#38bdf8;">(Latest)</span>':''}</div>
+        <div class="mono" style="font-size:10px;color:var(--muted);">${new Date(s.savedAt).toLocaleTimeString()} · ${escHtml(s.summary)}</div>
+      </div>
+      <button type="button" class="btn btn-xs btn-primary" data-restore-ss="${s.id}">Restore</button>
+    </div>`).join('');
+    box.querySelectorAll('[data-restore-ss]').forEach(b => b.onclick = () => {
+      const target = loadStandaloneSessions().find(x => x.id === b.dataset.restoreSs);
+      if (!target) return;
+      pushHistory('Before Session Restore');
+      restoreSnapshot(target.state);
+      document.getElementById('session-modal').classList.remove('open');
+    });
+  }
+  document.getElementById('btn-session-recovery').onclick = () => { renderSessionModalList(); document.getElementById('session-modal').classList.add('open'); };
+  document.getElementById('btn-close-session').onclick = () => document.getElementById('session-modal').classList.remove('open');
+  document.getElementById('btn-save-session-now').onclick = () => { saveStandaloneSession('Manual Snapshot', true); updateSessionBadge(); renderSessionModalList(); };
+  document.getElementById('btn-clear-session').onclick = () => { try { window.sessionStorage.removeItem(SESSION_KEY); } catch {} updateSessionBadge(); renderSessionModalList(); };
+
   window.addEventListener('resize', () => { if (state.viewMode==='editor') renderStage(); });
 
   ensureFont('Dela Gothic One');
   ensureFont('Chakra Petch');
+  if (!loadStandaloneSessions().length) saveStandaloneSession('Session Start', false);
   renderAll();
 })();
 </script>

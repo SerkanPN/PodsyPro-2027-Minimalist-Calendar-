@@ -4,6 +4,7 @@ import {
   FolderOpen,
   Grid,
   HelpCircle,
+  History,
   Layers,
   Palette,
   Save,
@@ -14,6 +15,7 @@ import type {
   AlignMode,
   AspectRatio,
   BackgroundConfig,
+  CalendarMode,
   CanvasLayer,
   ColorPalettePreset,
   DistributeAxis,
@@ -25,17 +27,20 @@ import type {
 } from './types/studio';
 import { UI_MONTH_NAMES_EN } from './utils/calendarMath';
 import { ASPECT_RATIO_PRESETS, computePrintDimensions } from './utils/dimensions';
-import { ensureFontLoaded } from './utils/fonts';
+import { STUDIO_FONTS, ensureFontLoaded } from './utils/fonts';
 import {
   alignLayers,
   batchRenameLayers,
   createDefaultLayers,
+  createYearlyDefaultLayers,
   cycleAlignSelectedLayers,
   distributeLayers,
   groupSelectedLayers,
   nextLayerId,
   reflowLayersForAspectRatio,
   reorderLayer,
+  setAllLayersLock,
+  switchCalendarMode,
   syncSystemicLayersAcrossMonths,
   toggleGridVisibility,
   toggleLayersLock,
@@ -43,6 +48,12 @@ import {
 } from './utils/layoutEngine';
 import { MOCKUP_DEFINITIONS } from './utils/mockupRenderer';
 import { COLOR_PALETTES, ORIGINAL_RETRO_MONTHS } from './utils/palettes';
+import {
+  clearSessionSnapshots,
+  loadSessionSnapshots,
+  saveSessionSnapshot,
+  type SessionSnapshot,
+} from './utils/sessionRecovery';
 import { loadSpecialDaysFromStorage, saveSpecialDaysToStorage } from './utils/specialDays';
 import { loadListingSettings } from './utils/specTextGenerator';
 import { SPECIAL_DAY_STICKERS, type StickerDef } from './utils/stickers';
@@ -52,6 +63,7 @@ import { InspectorPanel } from './components/InspectorPanel';
 import { InteractiveCanvasStage } from './components/InteractiveCanvasStage';
 import { LayersPanel } from './components/LayersPanel';
 import { PalettesAndColorsPanel } from './components/PalettesAndColorsPanel';
+import { SessionRecoveryModal } from './components/SessionRecoveryModal';
 import { ShortcutsModal } from './components/ShortcutsModal';
 import { SpecialDaysModal } from './components/SpecialDaysModal';
 import { StickersPanel } from './components/StickersPanel';
@@ -84,6 +96,7 @@ function createInitialState(): StudioState {
   const baseState: StudioState = {
     year: 2027,
     selectedMonth: 0,
+    calendarMode: 'monthly',
     viewMode: 'editor',
     language: 'en',
     weekStart: 0,
@@ -166,6 +179,11 @@ export default function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [specialDaysOpen, setSpecialDaysOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [recoveryOpen, setRecoveryOpen] = useState(false);
+  const [sessionSnapshots, setSessionSnapshots] = useState<SessionSnapshot[]>(() =>
+    loadSessionSnapshots()
+  );
+  const commitVersionRef = useRef<number>(0);
   const projectFileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -177,41 +195,56 @@ export default function App() {
     ensureFontLoaded('Chakra Petch');
   }, []);
 
-  // Auto-save custom special days and full project state to localStorage
+  // Ensure initial tab state is recorded in sessionStorage on mount if empty
+  useEffect(() => {
+    if (loadSessionSnapshots().length === 0) {
+      setSessionSnapshots(saveSessionSnapshot(state, 'Session Start'));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Auto-save custom special days, full project to localStorage, and rolling 5-state snapshots to sessionStorage
   useEffect(() => {
     saveSpecialDaysToStorage(state.customSpecialDays ?? []);
-    if (typeof window === 'undefined' || !window.localStorage) return;
+    if (typeof window === 'undefined') return;
+    const versionAtSchedule = commitVersionRef.current;
     const timer = window.setTimeout(() => {
-      try {
-        window.localStorage.setItem(PROJECT_AUTOSAVE_KEY, JSON.stringify(state));
-      } catch {
-        // Fallback if embedded large images exceed quota: save structure without oversized data URLs
+      if (window.localStorage) {
         try {
-          const compact: StudioState = {
-            ...state,
-            months: state.months.map((m) => ({
-              ...m,
-              background:
-                m.background.imageUrl && m.background.imageUrl.length > 50000
-                  ? { ...m.background, imageUrl: undefined }
-                  : m.background,
-              layers: m.layers.map((l) =>
-                l.imageUrl && l.imageUrl.length > 50000
-                  ? { ...l, imageUrl: undefined }
-                  : l
-              ),
-            })),
-          };
-          window.localStorage.setItem(PROJECT_AUTOSAVE_KEY, JSON.stringify(compact));
+          window.localStorage.setItem(PROJECT_AUTOSAVE_KEY, JSON.stringify(state));
         } catch {
-          // ignore storage quota failures cleanly
+          try {
+            const compact: StudioState = {
+              ...state,
+              months: state.months.map((m) => ({
+                ...m,
+                background:
+                  m.background.imageUrl && m.background.imageUrl.length > 50000
+                    ? { ...m.background, imageUrl: undefined }
+                    : m.background,
+                layers: m.layers.map((l) =>
+                  l.imageUrl && l.imageUrl.length > 50000
+                    ? { ...l, imageUrl: undefined }
+                    : l
+                ),
+              })),
+            };
+            window.localStorage.setItem(PROJECT_AUTOSAVE_KEY, JSON.stringify(compact));
+          } catch {
+            // ignore storage quota failures cleanly
+          }
         }
+      }
+
+      if (versionAtSchedule > 0 && window.sessionStorage) {
+        setSessionSnapshots(saveSessionSnapshot(state));
       }
     }, 300);
     return () => window.clearTimeout(timer);
   }, [state]);
 
   const commitState = useCallback((updater: (prev: StudioState) => StudioState) => {
+    commitVersionRef.current += 1;
     setState((prev) => {
       const next = updater(prev);
       if (next === prev) return prev;
@@ -281,6 +314,7 @@ export default function App() {
 
   const commitSystemicDrag = useCallback(
     (finalLayers: CanvasLayer[], preDragLayers?: CanvasLayer[]) => {
+      commitVersionRef.current += 1;
       setState((prev) => {
         const prevForHistory = preDragLayers
           ? {
@@ -392,11 +426,22 @@ export default function App() {
   const handleAddLayer = useCallback(
     (kind: LayerKind, imageUrl?: string) => {
       const theme = currentMonth.theme;
-      const defaults = createDefaultLayers(
-        theme,
-        state.aspectRatio.w,
-        state.aspectRatio.h
-      );
+      const defaults =
+        kind === 'yearlyGrid'
+          ? createYearlyDefaultLayers(theme, state.aspectRatio.w, state.aspectRatio.h, {
+              titleFontFamily:
+                currentMonth.layers.find((l) => l.kind === 'monthTitle')?.fontFamily ||
+                currentMonth.layers.find((l) => l.kind === 'yearLabel')?.fontFamily ||
+                'Dela Gothic One',
+              titleFontWeight:
+                currentMonth.layers.find((l) => l.kind === 'monthTitle')?.fontWeight ?? 400,
+              bodyFontFamily:
+                currentMonth.layers.find((l) => l.kind === 'calendarGrid')?.fontFamily ||
+                'Chakra Petch',
+              bodyFontWeight:
+                currentMonth.layers.find((l) => l.kind === 'calendarGrid')?.fontWeight ?? 600,
+            })
+          : createDefaultLayers(theme, state.aspectRatio.w, state.aspectRatio.h);
       const maxZ = currentMonth.layers.reduce((m, l) => Math.max(m, l.zIndex), 0);
 
       let newLayer: CanvasLayer;
@@ -743,12 +788,55 @@ export default function App() {
     theme: { ...nextTheme },
     background: { ...m.background, color: nextTheme.bg },
     layers: m.layers.map((l) => {
-      if (l.colorRole === 'title') return { ...l, color: nextTheme.title };
-      if (l.colorRole === 'ink') return { ...l, color: nextTheme.ink };
-      if (l.colorRole === 'accent') return { ...l, color: nextTheme.accent };
-      return l;
+      const nextColor =
+        l.colorRole === 'title'
+          ? nextTheme.title
+          : l.colorRole === 'ink'
+            ? nextTheme.ink
+            : l.colorRole === 'accent'
+              ? nextTheme.accent
+              : l.color;
+      if (l.kind === 'yearlyGrid') {
+        return {
+          ...l,
+          color: nextColor,
+          weekendTintColor: nextTheme.accent,
+          yearlyMonthTitleColor:
+            l.colorRole === 'custom' ? l.yearlyMonthTitleColor : nextTheme.title,
+        };
+      }
+      if (l.kind === 'calendarGrid') {
+        return {
+          ...l,
+          color: nextColor,
+          weekendTintColor: nextTheme.accent,
+        };
+      }
+      return { ...l, color: nextColor };
     }),
   });
+
+  const handleSwitchCalendarMode = useCallback(
+    (mode: CalendarMode) => {
+      commitState((prev) => {
+        if ((prev.calendarMode ?? 'monthly') === mode) return prev;
+        const next = switchCalendarMode(prev, mode);
+        const nextLayers = next.months[next.selectedMonth]?.layers ?? [];
+        const preferredId =
+          mode === 'yearly' ? 'layer-yearly-grid' : 'layer-month-title';
+        const hasPreferred = nextLayers.some((l) => l.id === preferredId);
+        setSelectedLayerIds(
+          hasPreferred
+            ? [preferredId]
+            : nextLayers[0]
+              ? [nextLayers[0].id]
+              : []
+        );
+        return next;
+      });
+    },
+    [commitState]
+  );
 
   const handleApplyPalette = (preset: ColorPalettePreset, scope: 'month' | 'all') => {
     commitState((prev) => {
@@ -759,6 +847,81 @@ export default function App() {
       return { ...prev, activePaletteId: preset.id, months };
     });
   };
+
+  const handleApplyMockupFont = useCallback(
+    (fontFamily: string, target: 'title' | 'body' | 'all') => {
+      ensureFontLoaded(fontFamily);
+      const fontMeta = STUDIO_FONTS.find((f) => f.family === fontFamily);
+      const weights = fontMeta?.weights ?? [400, 700];
+      const titleWeight = weights.includes(700)
+        ? 700
+        : weights[weights.length - 1] ?? 400;
+      const bodyWeight = weights.includes(600)
+        ? 600
+        : weights.includes(700)
+        ? 700
+        : weights[0] ?? 400;
+
+      const patchLayers = (layers: CanvasLayer[]): CanvasLayer[] =>
+        layers.map((l) => {
+          if (
+            l.kind === 'monthTitle' ||
+            l.kind === 'weekdayHeader' ||
+            (l.kind === 'yearLabel' && l.id === 'layer-yearly-year')
+          ) {
+            if (target === 'title' || target === 'all') {
+              return { ...l, fontFamily, fontWeight: titleWeight };
+            }
+            return l;
+          }
+          if (l.kind === 'yearlyGrid') {
+            if (target === 'title') {
+              return {
+                ...l,
+                yearlyMonthTitleFontFamily: fontFamily,
+                yearlyMonthTitleFontWeight: titleWeight,
+              };
+            }
+            if (target === 'body') {
+              return { ...l, fontFamily, fontWeight: bodyWeight };
+            }
+            return {
+              ...l,
+              fontFamily,
+              fontWeight: bodyWeight,
+              yearlyMonthTitleFontFamily: fontFamily,
+              yearlyMonthTitleFontWeight: titleWeight,
+            };
+          }
+          if (
+            l.kind === 'calendarGrid' ||
+            l.kind === 'miniCalendar' ||
+            l.kind === 'text' ||
+            l.kind === 'yearLabel'
+          ) {
+            if (target === 'body' || target === 'all') {
+              return { ...l, fontFamily, fontWeight: bodyWeight };
+            }
+          }
+          return l;
+        });
+
+      commitState((prev) => ({
+        ...prev,
+        months: prev.months.map((m) => ({
+          ...m,
+          layers: patchLayers(m.layers),
+        })),
+        savedMonthlyLayers: prev.savedMonthlyLayers
+          ? prev.savedMonthlyLayers.map((ml) => patchLayers(ml))
+          : prev.savedMonthlyLayers,
+        savedYearlyLayers: prev.savedYearlyLayers
+          ? patchLayers(prev.savedYearlyLayers)
+          : prev.savedYearlyLayers,
+      }));
+    },
+    [commitState]
+  );
 
   const handleUpdateMonthTheme = (patch: Partial<MonthTheme>) => {
     commitState((prev) => {
@@ -886,6 +1049,19 @@ export default function App() {
     );
   };
 
+  const handleLockAllLayers = () => {
+    setSystemicLayers(setAllLayersLock(currentMonth.layers, true), true);
+  };
+
+  const handleUnlockAllLayers = () => {
+    setSystemicLayers(setAllLayersLock(currentMonth.layers, false), true);
+  };
+
+  const handleRestoreSessionSnapshot = (snap: SessionSnapshot) => {
+    commitState(() => snap.state);
+    setSelectedLayerIds([]);
+  };
+
   const handleUpdateMockupConfig = (
     id: string,
     patch: Partial<MockupCustomConfig>
@@ -958,7 +1134,7 @@ export default function App() {
     selectedLayerIds.includes(l.id)
   );
   const gridVisible = currentMonth.layers
-    .filter((l) => l.kind === 'calendarGrid')
+    .filter((l) => l.kind === 'calendarGrid' || l.kind === 'yearlyGrid')
     .some((l) => l.visible);
   const anySelectedLocked = selectedLayers.some((l) => l.locked);
 
@@ -1022,7 +1198,11 @@ export default function App() {
           >
             <span>{state.year}</span>
             <span aria-hidden="true">·</span>
-            <span>{UI_MONTH_NAMES_EN[state.selectedMonth]}</span>
+            <span>
+              {state.calendarMode === 'yearly'
+                ? '1P All-12'
+                : UI_MONTH_NAMES_EN[state.selectedMonth]}
+            </span>
             <span aria-hidden="true">·</span>
             <span>
               {dims.widthIn}&quot; × {dims.heightIn}&quot;
@@ -1067,6 +1247,19 @@ export default function App() {
           </button>
           <button
             type="button"
+            onClick={() => setRecoveryOpen(true)}
+            title="Session Recovery (Last 5 Saved States)"
+            aria-label="Session Recovery (Last 5 States)"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:bg-neutral-800 text-neutral-300 hover:text-white text-[11px] font-medium whitespace-nowrap"
+          >
+            <History className="w-3.5 h-3.5 text-blue-400" />
+            <span className="hidden xl:inline">Recovery</span>
+            <span className="text-[10px] font-mono tabular-nums text-blue-300">
+              {sessionSnapshots.length}/5
+            </span>
+          </button>
+          <button
+            type="button"
             onClick={() => setShortcutsOpen(true)}
             title="Keyboard Shortcuts (?)"
             aria-label="Open keyboard shortcuts"
@@ -1088,136 +1281,142 @@ export default function App() {
       {/* Main Workspace */}
       <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
         {/* Desktop Left Studio Panel (Layers / Palettes / Stickers / Canvas) */}
-        <aside className="no-print hidden lg:flex lg:w-[296px] shrink-0 border-r border-neutral-800 bg-neutral-900 flex-col">
-          <div className="grid grid-cols-4 border-b border-neutral-800 p-1.5 gap-1 bg-neutral-950/60 shrink-0">
-            <button
-              type="button"
-              onClick={() => setLeftTab('layers')}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
-                leftTab === 'layers'
-                  ? 'bg-neutral-800 text-neutral-100 shadow-xs'
-                  : 'text-neutral-400 hover:text-neutral-200'
-              }`}
-            >
-              <Layers className="w-3.5 h-3.5" />
-              Layers
-            </button>
-            <button
-              type="button"
-              onClick={() => setLeftTab('palettes')}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
-                leftTab === 'palettes'
-                  ? 'bg-neutral-800 text-neutral-100 shadow-xs'
-                  : 'text-neutral-400 hover:text-neutral-200'
-              }`}
-            >
-              <Palette className="w-3.5 h-3.5" />
-              Palettes
-            </button>
-            <button
-              type="button"
-              onClick={() => setLeftTab('stickers')}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
-                leftTab === 'stickers'
-                  ? 'bg-neutral-800 text-neutral-100 shadow-xs'
-                  : 'text-neutral-400 hover:text-neutral-200'
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              Stickers
-            </button>
-            <button
-              type="button"
-              onClick={() => setLeftTab('canvas')}
-              className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
-                leftTab === 'canvas'
-                  ? 'bg-neutral-800 text-neutral-100 shadow-xs'
-                  : 'text-neutral-400 hover:text-neutral-200'
-              }`}
-            >
-              <Sliders className="w-3.5 h-3.5" />
-              Canvas
-            </button>
-          </div>
+        {state.viewMode !== 'mockups' && (
+          <aside className="no-print hidden lg:flex lg:w-[296px] shrink-0 border-r border-neutral-800 bg-neutral-900 flex-col">
+            <div className="grid grid-cols-4 border-b border-neutral-800 p-1.5 gap-1 bg-neutral-950/60 shrink-0">
+              <button
+                type="button"
+                onClick={() => setLeftTab('layers')}
+                className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  leftTab === 'layers'
+                    ? 'bg-neutral-800 text-neutral-100 shadow-xs'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" />
+                Layers
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftTab('palettes')}
+                className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  leftTab === 'palettes'
+                    ? 'bg-neutral-800 text-neutral-100 shadow-xs'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Palette className="w-3.5 h-3.5" />
+                Palettes
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftTab('stickers')}
+                className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  leftTab === 'stickers'
+                    ? 'bg-neutral-800 text-neutral-100 shadow-xs'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                Stickers
+              </button>
+              <button
+                type="button"
+                onClick={() => setLeftTab('canvas')}
+                className={`flex items-center justify-center gap-1 py-1.5 rounded-md text-[11px] font-medium whitespace-nowrap transition-colors ${
+                  leftTab === 'canvas'
+                    ? 'bg-neutral-800 text-neutral-100 shadow-xs'
+                    : 'text-neutral-400 hover:text-neutral-200'
+                }`}
+              >
+                <Sliders className="w-3.5 h-3.5" />
+                Canvas
+              </button>
+            </div>
 
-          <div className="flex-1 min-h-0 overflow-hidden">
-            {leftTab === 'layers' && (
-              <LayersPanel
-                layers={currentMonth.layers}
-                selectedLayerIds={selectedLayerIds}
-                onSelectLayers={setSelectedLayerIds}
-                onReorderLayer={(id, dir) =>
-                  setSystemicLayers(
-                    reorderLayer(currentMonth.layers, id, dir),
-                    true
-                  )
-                }
-                onToggleVisible={(id) => {
-                  const target = currentMonth.layers.find((l) => l.id === id);
-                  if (target) handleUpdateLayer(id, { visible: !target.visible });
-                }}
-                onToggleLock={(id) => {
-                  const target = currentMonth.layers.find((l) => l.id === id);
-                  if (target) handleUpdateLayer(id, { locked: !target.locked });
-                }}
-                onRenameLayer={(id, name) => handleUpdateLayer(id, { name })}
-                onBatchRenameLayers={handleBatchRenameLayers}
-                onGroupSelected={handleGroupSelected}
-                onUngroupSelected={handleUngroupSelected}
-                onDuplicateLayer={handleDuplicateLayer}
-                onDeleteLayer={handleDeleteLayer}
-                onAddLayer={handleAddLayer}
-              />
-            )}
+            <div className="flex-1 min-h-0 overflow-hidden">
+              {leftTab === 'layers' && (
+                <LayersPanel
+                  layers={currentMonth.layers}
+                  selectedLayerIds={selectedLayerIds}
+                  onSelectLayers={setSelectedLayerIds}
+                  onReorderLayer={(id, dir) =>
+                    setSystemicLayers(
+                      reorderLayer(currentMonth.layers, id, dir),
+                      true
+                    )
+                  }
+                  onToggleVisible={(id) => {
+                    const target = currentMonth.layers.find((l) => l.id === id);
+                    if (target) handleUpdateLayer(id, { visible: !target.visible });
+                  }}
+                  onToggleLock={(id) => {
+                    const target = currentMonth.layers.find((l) => l.id === id);
+                    if (target) handleUpdateLayer(id, { locked: !target.locked });
+                  }}
+                  onRenameLayer={(id, name) => handleUpdateLayer(id, { name })}
+                  onBatchRenameLayers={handleBatchRenameLayers}
+                  onGroupSelected={handleGroupSelected}
+                  onUngroupSelected={handleUngroupSelected}
+                  onLockAll={handleLockAllLayers}
+                  onUnlockAll={handleUnlockAllLayers}
+                  onDuplicateLayer={handleDuplicateLayer}
+                  onDeleteLayer={handleDeleteLayer}
+                  onAddLayer={handleAddLayer}
+                  calendarMode={state.calendarMode ?? 'monthly'}
+                />
+              )}
 
-            {leftTab === 'palettes' && (
-              <PalettesAndColorsPanel
-                activePaletteId={state.activePaletteId}
-                selectedMonth={state.selectedMonth}
-                currentTheme={currentMonth.theme}
-                customSwatches={state.customSwatches ?? []}
-                onAddCustomSwatch={(hex) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    customSwatches: [...(prev.customSwatches ?? []), hex],
-                  }))
-                }
-                onRemoveCustomSwatch={(idx) =>
-                  commitState((prev) => ({
-                    ...prev,
-                    customSwatches: (prev.customSwatches ?? []).filter((_, i) => i !== idx),
-                  }))
-                }
-                onApplyPalette={handleApplyPalette}
-                onUpdateMonthTheme={handleUpdateMonthTheme}
-                onApplyThemeToAllMonths={handleApplyThemeToAllMonths}
-                onResetDefaultColors={handleResetDefaultColors}
-              />
-            )}
+              {leftTab === 'palettes' && (
+                <PalettesAndColorsPanel
+                  activePaletteId={state.activePaletteId}
+                  selectedMonth={state.selectedMonth}
+                  currentTheme={currentMonth.theme}
+                  customSwatches={state.customSwatches ?? []}
+                  onAddCustomSwatch={(hex) =>
+                    commitState((prev) => ({
+                      ...prev,
+                      customSwatches: [...(prev.customSwatches ?? []), hex],
+                    }))
+                  }
+                  onRemoveCustomSwatch={(idx) =>
+                    commitState((prev) => ({
+                      ...prev,
+                      customSwatches: (prev.customSwatches ?? []).filter((_, i) => i !== idx),
+                    }))
+                  }
+                  onApplyPalette={handleApplyPalette}
+                  onUpdateMonthTheme={handleUpdateMonthTheme}
+                  onApplyThemeToAllMonths={handleApplyThemeToAllMonths}
+                  onResetDefaultColors={handleResetDefaultColors}
+                />
+              )}
 
-            {leftTab === 'stickers' && (
-              <StickersPanel
-                accentColor={currentMonth.theme.accent}
-                onAddSticker={handleAddSticker}
-              />
-            )}
+              {leftTab === 'stickers' && (
+                <StickersPanel
+                  accentColor={currentMonth.theme.accent}
+                  onAddSticker={handleAddSticker}
+                />
+              )}
 
-            {leftTab === 'canvas' && (
-              <CanvasSettingsPanel
-                state={state}
-                onUpdateState={(patch) =>
-                  commitState((prev) => ({ ...prev, ...patch }))
-                }
-                onChangeAspectRatio={handleChangeAspectRatio}
-                onManualReflow={handleManualReflow}
-                onApplyLayoutToAllMonths={handleApplyLayoutToAllMonths}
-                onOpenSpecialDaysModal={() => setSpecialDaysOpen(true)}
-                onUpdateBackground={handleUpdateBackground}
-                onApplyBackgroundToAllMonths={handleApplyBackgroundToAllMonths}
-              />
-            )}
-          </div>
-        </aside>
+              {leftTab === 'canvas' && (
+                <CanvasSettingsPanel
+                  state={state}
+                  onUpdateState={(patch) =>
+                    commitState((prev) => ({ ...prev, ...patch }))
+                  }
+                  onSwitchCalendarMode={handleSwitchCalendarMode}
+                  onChangeAspectRatio={handleChangeAspectRatio}
+                  onManualReflow={handleManualReflow}
+                  onApplyLayoutToAllMonths={handleApplyLayoutToAllMonths}
+                  onOpenSpecialDaysModal={() => setSpecialDaysOpen(true)}
+                  onUpdateBackground={handleUpdateBackground}
+                  onApplyBackgroundToAllMonths={handleApplyBackgroundToAllMonths}
+                />
+              )}
+            </div>
+          </aside>
+        )}
 
         {/* Center Viewport */}
         <main className="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
@@ -1227,6 +1426,8 @@ export default function App() {
                 <StudioToolbar
                   year={state.year}
                   selectedMonth={state.selectedMonth}
+                  calendarMode={state.calendarMode ?? 'monthly'}
+                  onSwitchCalendarMode={handleSwitchCalendarMode}
                   selectedCount={selectedLayerIds.length}
                   alignTarget={alignTarget}
                   snapEnabled={state.snapEnabled}
@@ -1352,6 +1553,8 @@ export default function App() {
               }
               onUpdateMockupConfig={handleUpdateMockupConfig}
               onSetAllMockupsIncluded={handleSetAllMockupsIncluded}
+              onApplyPalette={handleApplyPalette}
+              onApplyFont={handleApplyMockupFont}
             />
           )}
         </main>
@@ -1433,9 +1636,12 @@ export default function App() {
                   onBatchRenameLayers={handleBatchRenameLayers}
                   onGroupSelected={handleGroupSelected}
                   onUngroupSelected={handleUngroupSelected}
+                  onLockAll={handleLockAllLayers}
+                  onUnlockAll={handleUnlockAllLayers}
                   onDuplicateLayer={handleDuplicateLayer}
                   onDeleteLayer={handleDeleteLayer}
                   onAddLayer={handleAddLayer}
+                  calendarMode={state.calendarMode ?? 'monthly'}
                 />
               )}
 
@@ -1477,6 +1683,7 @@ export default function App() {
                   onUpdateState={(patch) =>
                     commitState((prev) => ({ ...prev, ...patch }))
                   }
+                  onSwitchCalendarMode={handleSwitchCalendarMode}
                   onChangeAspectRatio={handleChangeAspectRatio}
                   onManualReflow={handleManualReflow}
                   onApplyLayoutToAllMonths={handleApplyLayoutToAllMonths}
@@ -1533,6 +1740,20 @@ export default function App() {
       <ShortcutsModal
         open={shortcutsOpen}
         onClose={() => setShortcutsOpen(false)}
+      />
+
+      <SessionRecoveryModal
+        open={recoveryOpen}
+        onClose={() => setRecoveryOpen(false)}
+        snapshots={sessionSnapshots}
+        onSaveSnapshotNow={() =>
+          setSessionSnapshots(saveSessionSnapshot(state, 'Manual Snapshot', undefined, true))
+        }
+        onRestoreSnapshot={handleRestoreSessionSnapshot}
+        onClearSnapshots={() => {
+          clearSessionSnapshots();
+          setSessionSnapshots([]);
+        }}
       />
     </div>
   );

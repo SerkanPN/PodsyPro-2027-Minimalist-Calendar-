@@ -1,12 +1,14 @@
 import type {
   AlignMode,
   BoundingBox,
+  CalendarMode,
   CanvasLayer,
   DistributeAxis,
   LayerKind,
   MonthData,
   MonthTheme,
   SnapGuide,
+  StudioState,
 } from '../types/studio';
 
 export const BRAND_FOOTER_TEXT = 'musicposter.shop';
@@ -455,6 +457,316 @@ export function createDefaultLayers(
 }
 
 /**
+ * Resolves how many columns the 12-month single-page yearly grid should use.
+ */
+export function resolveYearlyGridColumns(
+  ratioW: number = 611,
+  ratioH: number = 805,
+  pref?: 'auto' | 2 | 3 | 4 | 6
+): number {
+  if (pref && pref !== 'auto') return pref;
+  const aspect = ratioW / Math.max(0.1, ratioH);
+  if (aspect >= 1.65) return 6; // 6x2 wide banner
+  if (aspect >= 0.96) return 4; // 4x3 landscape or square
+  return 3; // 3x4 portrait poster
+}
+
+export interface YearlyTypographyProfile {
+  titleFontFamily: string;
+  titleFontWeight: number;
+  bodyFontFamily: string;
+  bodyFontWeight: number;
+  subtitleFontFamily?: string;
+  subtitleFontWeight?: number;
+}
+
+/**
+ * Generates a balanced single-page 12-month wall calendar layout (no planner cells)
+ * adapted to any aspect ratio, leaving bottom clearance for `musicposter.shop`.
+ */
+export function createYearlyDefaultLayers(
+  theme: MonthTheme,
+  ratioW: number = 611,
+  ratioH: number = 805,
+  typography?: Partial<YearlyTypographyProfile>
+): CanvasLayer[] {
+  const aspect = ratioW / Math.max(0.1, ratioH);
+  const isWide = aspect >= 1.65;
+  const isLandscape = aspect > 1.15;
+  const titleFont = typography?.titleFontFamily || 'Dela Gothic One';
+  const titleWeight = typography?.titleFontWeight ?? 400;
+  const bodyFont = typography?.bodyFontFamily || 'Chakra Petch';
+  const bodyWeight = typography?.bodyFontWeight ?? 600;
+  const subtitleFont = typography?.subtitleFontFamily || bodyFont;
+  const subtitleWeight = typography?.subtitleFontWeight ?? 700;
+
+  if (isWide) {
+    return [
+      {
+        id: 'layer-yearly-year',
+        kind: 'yearLabel',
+        name: 'Year Title',
+        x: 3.5,
+        y: 3.5,
+        width: 28,
+        height: 14,
+        rotation: 0,
+        zIndex: 4,
+        visible: true,
+        locked: false,
+        opacity: 1,
+        blendMode: 'normal',
+        colorRole: 'title',
+        color: theme.title,
+        fontFamily: titleFont,
+        fontWeight: titleWeight,
+        fontSizeScale: 1,
+        letterSpacing: 0.04,
+        lineHeight: 0.9,
+        textAlign: 'left',
+        textTransform: 'uppercase',
+      },
+      {
+        id: 'layer-yearly-subtitle',
+        kind: 'text',
+        name: 'Year Subtitle',
+        x: 33,
+        y: 7.5,
+        width: 63.5,
+        height: 7.5,
+        rotation: 0,
+        zIndex: 3,
+        visible: true,
+        locked: false,
+        opacity: 0.85,
+        blendMode: 'normal',
+        colorRole: 'ink',
+        color: theme.ink,
+        fontFamily: subtitleFont,
+        fontWeight: subtitleWeight,
+        fontSizeScale: 0.78,
+        letterSpacing: 0.16,
+        lineHeight: 1.1,
+        textAlign: 'right',
+        textTransform: 'uppercase',
+        customText: 'TWELVE MONTHS AT A GLANCE · JANUARY – DECEMBER',
+        textPadding: 0,
+      },
+      {
+        id: 'layer-yearly-rule',
+        kind: 'shape',
+        name: 'Header Divider',
+        x: 3.5,
+        y: 19.5,
+        width: 93,
+        height: 1,
+        rotation: 0,
+        zIndex: 2,
+        visible: true,
+        locked: false,
+        opacity: 0.65,
+        blendMode: 'normal',
+        colorRole: 'accent',
+        color: theme.accent,
+        fontFamily: bodyFont,
+        fontWeight: 400,
+        fontSizeScale: 1,
+        letterSpacing: 0,
+        lineHeight: 1,
+        textAlign: 'center',
+        textTransform: 'none',
+        shapeType: 'line',
+        fillColor: theme.accent,
+        fillOpacity: 1,
+        strokeColor: theme.accent,
+        strokeWidth: 1.8,
+      },
+      {
+        id: 'layer-yearly-grid',
+        kind: 'yearlyGrid',
+        name: '12-Month Calendar Grid',
+        x: 3.5,
+        y: 22.5,
+        width: 93,
+        height: 71,
+        rotation: 0,
+        zIndex: 1,
+        visible: true,
+        locked: false,
+        opacity: 1,
+        blendMode: 'normal',
+        colorRole: 'ink',
+        color: theme.ink,
+        fontFamily: bodyFont,
+        fontWeight: bodyWeight,
+        fontSizeScale: 1,
+        letterSpacing: 0.01,
+        lineHeight: 1.15,
+        textAlign: 'left',
+        textTransform: 'uppercase',
+        dayNumberSize: 1,
+        weekendTint: true,
+        weekendTintColor: theme.accent,
+        yearlyColumns: 'auto',
+        yearlyHeaderStyle: 'rule',
+        yearlyShowSpecialDots: true,
+        yearlyMonthTitleColor: theme.title,
+        yearlyMonthTitleFontFamily: titleFont,
+        yearlyMonthTitleFontWeight: titleWeight,
+      },
+    ];
+  }
+
+  const yearH = isLandscape ? 11.5 : 10.5;
+  const subY = isLandscape ? 15.2 : 14.2;
+  const ruleY = isLandscape ? 19.6 : 18.4;
+  const gridY = isLandscape ? 21.8 : 20.6;
+  const gridH = isLandscape ? 71.8 : 73.2;
+
+  return [
+    {
+      id: 'layer-yearly-year',
+      kind: 'yearLabel',
+      name: 'Year Title',
+      x: 5,
+      y: 3.4,
+      width: 90,
+      height: yearH,
+      rotation: 0,
+      zIndex: 4,
+      visible: true,
+      locked: false,
+      opacity: 1,
+      blendMode: 'normal',
+      colorRole: 'title',
+      color: theme.title,
+      fontFamily: titleFont,
+      fontWeight: titleWeight,
+      fontSizeScale: 1.45,
+      letterSpacing: 0.06,
+      lineHeight: 0.9,
+      textAlign: 'center',
+      textTransform: 'uppercase',
+    },
+    {
+      id: 'layer-yearly-subtitle',
+      kind: 'text',
+      name: 'Year Subtitle',
+      x: 10,
+      y: subY,
+      width: 80,
+      height: 3.8,
+      rotation: 0,
+      zIndex: 3,
+      visible: true,
+      locked: false,
+      opacity: 0.82,
+      blendMode: 'normal',
+      colorRole: 'ink',
+      color: theme.ink,
+      fontFamily: subtitleFont,
+      fontWeight: subtitleWeight,
+      fontSizeScale: 0.68,
+      letterSpacing: 0.18,
+      lineHeight: 1.1,
+      textAlign: 'center',
+      textTransform: 'uppercase',
+      customText: 'ANNUAL CALENDAR · ALL 12 MONTHS',
+      textPadding: 0,
+    },
+    {
+      id: 'layer-yearly-rule',
+      kind: 'shape',
+      name: 'Header Divider',
+      x: 4,
+      y: ruleY,
+      width: 92,
+      height: 0.8,
+      rotation: 0,
+      zIndex: 2,
+      visible: true,
+      locked: false,
+      opacity: 0.65,
+      blendMode: 'normal',
+      colorRole: 'accent',
+      color: theme.accent,
+      fontFamily: bodyFont,
+      fontWeight: 400,
+      fontSizeScale: 1,
+      letterSpacing: 0,
+      lineHeight: 1,
+      textAlign: 'center',
+      textTransform: 'none',
+      shapeType: 'line',
+      fillColor: theme.accent,
+      fillOpacity: 1,
+      strokeColor: theme.accent,
+      strokeWidth: 1.6,
+    },
+    {
+      id: 'layer-yearly-grid',
+      kind: 'yearlyGrid',
+      name: '12-Month Calendar Grid',
+      x: 4,
+      y: gridY,
+      width: 92,
+      height: gridH,
+      rotation: 0,
+      zIndex: 1,
+      visible: true,
+      locked: false,
+      opacity: 1,
+      blendMode: 'normal',
+      colorRole: 'ink',
+      color: theme.ink,
+      fontFamily: bodyFont,
+      fontWeight: bodyWeight,
+      fontSizeScale: 1,
+      letterSpacing: 0.01,
+      lineHeight: 1.15,
+      textAlign: 'left',
+      textTransform: 'uppercase',
+      dayNumberSize: 1,
+      weekendTint: true,
+      weekendTintColor: theme.accent,
+      yearlyColumns: 'auto',
+      yearlyHeaderStyle: 'rule',
+      yearlyShowSpecialDots: true,
+      yearlyMonthTitleColor: theme.title,
+      yearlyMonthTitleFontFamily: titleFont,
+      yearlyMonthTitleFontWeight: titleWeight,
+    },
+  ];
+}
+
+function resolveLayersThemeColors(
+  layers: CanvasLayer[],
+  theme: MonthTheme,
+  previousById?: Map<string, CanvasLayer>
+): CanvasLayer[] {
+  return layers.map((src) => {
+    const prev = previousById?.get(src.id);
+    let resolvedColor = src.color;
+    if (src.colorRole === 'title') resolvedColor = theme.title;
+    else if (src.colorRole === 'ink') resolvedColor = theme.ink;
+    else if (src.colorRole === 'accent') resolvedColor = theme.accent;
+    else if (prev && prev.colorRole === 'custom') resolvedColor = prev.color;
+
+    return {
+      ...src,
+      color: resolvedColor,
+      imageUrl: src.kind === 'image' && prev?.imageUrl ? prev.imageUrl : src.imageUrl,
+      weekendTintColor: src.colorRole === 'custom' ? src.weekendTintColor || theme.accent : theme.accent,
+      cellFillColor: theme.bg,
+      yearlyMonthTitleColor:
+        src.kind === 'yearlyGrid' && src.colorRole !== 'custom'
+          ? theme.title
+          : src.yearlyMonthTitleColor,
+    };
+  });
+}
+
+/**
  * Syncs systemic/structural/layout/typographic changes from the active month
  * across ALL 12 months while preserving each month's own theme colors, background
  * image, and any month-specific custom color overrides.
@@ -470,29 +782,153 @@ export function syncSystemicLayersAcrossMonths(
     }
 
     const existingById = new Map(m.layers.map((l) => [l.id, l]));
-    const syncedLayers = updatedSourceLayers.map((src) => {
-      const prev = existingById.get(src.id);
-      let resolvedColor = src.color;
-      if (src.colorRole === 'title') resolvedColor = m.theme.title;
-      else if (src.colorRole === 'ink') resolvedColor = m.theme.ink;
-      else if (src.colorRole === 'accent') resolvedColor = m.theme.accent;
-      else if (prev && prev.colorRole === 'custom') resolvedColor = prev.color;
-
-      return {
-        ...src,
-        color: resolvedColor,
-        // Preserve per-month imageUrl if target month already had one customized
-        imageUrl: src.kind === 'image' && prev?.imageUrl ? prev.imageUrl : src.imageUrl,
-        weekendTintColor: m.theme.accent,
-        cellFillColor: m.theme.bg,
-      };
-    });
-
     return {
       ...m,
-      layers: syncedLayers,
+      layers: resolveLayersThemeColors(updatedSourceLayers, m.theme, existingById),
     };
   });
+}
+
+function applyMonthlyFontsToYearly(
+  yearlyLayers: CanvasLayer[],
+  monthlyLayers: CanvasLayer[]
+): CanvasLayer[] {
+  const mTitle = monthlyLayers.find((l) => l.kind === 'monthTitle');
+  const mGrid = monthlyLayers.find((l) => l.kind === 'calendarGrid');
+  const mYear = monthlyLayers.find((l) => l.kind === 'yearLabel');
+  const mMini = monthlyLayers.find((l) => l.kind === 'miniCalendar');
+
+  const titleFont = mTitle?.fontFamily;
+  const titleWeight = mTitle?.fontWeight;
+  const bodyFont = mGrid?.fontFamily || mMini?.fontFamily || mYear?.fontFamily;
+  const bodyWeight = mGrid?.fontWeight;
+  const subFont = mYear?.fontFamily || bodyFont;
+
+  return yearlyLayers.map((l) => {
+    if (l.kind === 'yearLabel' && titleFont) {
+      return {
+        ...l,
+        fontFamily: titleFont,
+        fontWeight: titleWeight ?? l.fontWeight,
+      };
+    }
+    if (l.kind === 'yearlyGrid') {
+      return {
+        ...l,
+        fontFamily: bodyFont || l.fontFamily,
+        fontWeight: bodyWeight ?? l.fontWeight,
+        yearlyMonthTitleFontFamily: titleFont || l.yearlyMonthTitleFontFamily || l.fontFamily,
+        yearlyMonthTitleFontWeight: titleWeight ?? l.yearlyMonthTitleFontWeight ?? 400,
+      };
+    }
+    if (l.id === 'layer-yearly-subtitle' && subFont) {
+      return { ...l, fontFamily: subFont };
+    }
+    return l;
+  });
+}
+
+function applyYearlyFontsToMonthly(
+  monthlyLayers: CanvasLayer[],
+  yearlyLayers: CanvasLayer[]
+): CanvasLayer[] {
+  const yTitle = yearlyLayers.find((l) => l.id === 'layer-yearly-year' || l.kind === 'yearLabel');
+  const yGrid = yearlyLayers.find((l) => l.kind === 'yearlyGrid');
+  const ySub = yearlyLayers.find((l) => l.id === 'layer-yearly-subtitle');
+
+  const titleFont = yGrid?.yearlyMonthTitleFontFamily || yTitle?.fontFamily;
+  const titleWeight = yGrid?.yearlyMonthTitleFontWeight ?? yTitle?.fontWeight;
+  const bodyFont = yGrid?.fontFamily;
+  const bodyWeight = yGrid?.fontWeight;
+
+  return monthlyLayers.map((l) => {
+    if (l.kind === 'monthTitle' && titleFont) {
+      return { ...l, fontFamily: titleFont, fontWeight: titleWeight ?? l.fontWeight };
+    }
+    if (l.kind === 'weekdayHeader' && titleFont) {
+      return { ...l, fontFamily: titleFont };
+    }
+    if ((l.kind === 'calendarGrid' || l.kind === 'miniCalendar') && bodyFont) {
+      return { ...l, fontFamily: bodyFont, fontWeight: bodyWeight ?? l.fontWeight };
+    }
+    if (l.kind === 'yearLabel' && (ySub?.fontFamily || bodyFont)) {
+      return { ...l, fontFamily: ySub?.fontFamily || bodyFont || l.fontFamily };
+    }
+    return l;
+  });
+}
+
+/**
+ * Switches cleanly between 12-Page Monthly Planner and Single-Page 12-Month Yearly Poster,
+ * preserving each mode's custom layers and keeping active theme fonts synchronized.
+ */
+export function switchCalendarMode(
+  state: StudioState,
+  nextMode: CalendarMode
+): StudioState {
+  const currentMode: CalendarMode = state.calendarMode ?? 'monthly';
+  if (currentMode === nextMode) return state;
+
+  const activeMonth = state.months[state.selectedMonth] || state.months[0];
+  const { w, h } = state.aspectRatio;
+
+  if (nextMode === 'yearly') {
+    const savedMonthlyLayers = state.months.map((m) => m.layers);
+    const mTitle = activeMonth.layers.find((l) => l.kind === 'monthTitle');
+    const mGrid = activeMonth.layers.find((l) => l.kind === 'calendarGrid');
+    const mYear = activeMonth.layers.find((l) => l.kind === 'yearLabel');
+    const mMini = activeMonth.layers.find((l) => l.kind === 'miniCalendar');
+
+    const baseYearly =
+      state.savedYearlyLayers && state.savedYearlyLayers.length > 0
+        ? applyMonthlyFontsToYearly(
+            reflowLayersForAspectRatio(state.savedYearlyLayers, activeMonth.theme, w, h),
+            activeMonth.layers
+          )
+        : createYearlyDefaultLayers(activeMonth.theme, w, h, {
+            titleFontFamily: mTitle?.fontFamily || 'Dela Gothic One',
+            titleFontWeight: mTitle?.fontWeight ?? 400,
+            bodyFontFamily: mGrid?.fontFamily || mMini?.fontFamily || mYear?.fontFamily || 'Chakra Petch',
+            bodyFontWeight: mGrid?.fontWeight ?? 600,
+            subtitleFontFamily: mYear?.fontFamily || mGrid?.fontFamily || 'Chakra Petch',
+            subtitleFontWeight: mYear?.fontWeight ?? 700,
+          });
+
+    const nextMonths = state.months.map((m) => ({
+      ...m,
+      layers: resolveLayersThemeColors(baseYearly, m.theme),
+    }));
+
+    return {
+      ...state,
+      calendarMode: 'yearly',
+      savedMonthlyLayers,
+      savedYearlyLayers: baseYearly,
+      months: nextMonths,
+    };
+  }
+
+  // Returning to 'monthly'
+  const savedYearlyLayers = activeMonth.layers;
+  const restoredMonthly = state.savedMonthlyLayers;
+  const nextMonths = state.months.map((m, idx) => {
+    const rawLayers =
+      restoredMonthly && restoredMonthly[idx] && restoredMonthly[idx].length > 0
+        ? reflowLayersForAspectRatio(restoredMonthly[idx], m.theme, w, h)
+        : createDefaultLayers(m.theme, w, h);
+    const syncedFonts = applyYearlyFontsToMonthly(rawLayers, savedYearlyLayers);
+    return {
+      ...m,
+      layers: resolveLayersThemeColors(syncedFonts, m.theme),
+    };
+  });
+
+  return {
+    ...state,
+    calendarMode: 'monthly',
+    savedYearlyLayers,
+    months: nextMonths,
+  };
 }
 
 /**
@@ -598,12 +1034,19 @@ export function reflowLayersForAspectRatio(
   newRatioW: number,
   newRatioH: number
 ): CanvasLayer[] {
-  const template = createDefaultLayers(theme, newRatioW, newRatioH);
+  const isYearly = layers.some((l) => l.kind === 'yearlyGrid');
+  const template = isYearly
+    ? createYearlyDefaultLayers(theme, newRatioW, newRatioH)
+    : createDefaultLayers(theme, newRatioW, newRatioH);
+  const byId = new Map<string, CanvasLayer>();
   const byKind = new Map<LayerKind, CanvasLayer>();
-  template.forEach((t) => byKind.set(t.kind, t));
+  template.forEach((t) => {
+    byId.set(t.id, t);
+    byKind.set(t.kind, t);
+  });
 
   return layers.map((layer) => {
-    const matched = byKind.get(layer.kind);
+    const matched = byId.get(layer.id) || byKind.get(layer.kind);
     if (matched) {
       return {
         ...layer,
@@ -613,8 +1056,8 @@ export function reflowLayersForAspectRatio(
         height: matched.height,
         rotation: 0,
         textAlign:
-          layer.kind === 'yearLabel' && newRatioW / newRatioH >= 1.6
-            ? 'left'
+          layer.kind === 'yearLabel' && (isYearly || newRatioW / newRatioH >= 1.6)
+            ? matched.textAlign
             : layer.textAlign,
       };
     }
@@ -895,38 +1338,138 @@ export function computeSnapPosition(
   otherLayers: CanvasLayer[],
   thresholdPct: number = 1.1
 ): { x: number; y: number; guides: SnapGuide[] } {
-  const xTargets: { pos: number; kind: SnapGuide['kind'] }[] = [
-    { pos: 0, kind: 'margin' },
-    { pos: 3.4, kind: 'margin' },
-    { pos: 50, kind: 'center' },
-    { pos: 96.6, kind: 'margin' },
-    { pos: 100, kind: 'margin' },
+  interface SnapTarget {
+    pos: number;
+    kind: SnapGuide['kind'];
+    label?: string;
+    otherStart?: number;
+    otherEnd?: number;
+  }
+
+  const xTargets: SnapTarget[] = [
+    { pos: 0, kind: 'margin', label: 'Left Edge', otherStart: 0, otherEnd: 100 },
+    { pos: 3.4, kind: 'margin', label: 'Safe Margin', otherStart: 0, otherEnd: 100 },
+    { pos: 50, kind: 'center', label: 'Canvas Center', otherStart: 0, otherEnd: 100 },
+    { pos: 96.6, kind: 'margin', label: 'Safe Margin', otherStart: 0, otherEnd: 100 },
+    { pos: 100, kind: 'margin', label: 'Right Edge', otherStart: 0, otherEnd: 100 },
   ];
-  const yTargets: { pos: number; kind: SnapGuide['kind'] }[] = [
-    { pos: 0, kind: 'margin' },
-    { pos: 3.4, kind: 'margin' },
-    { pos: 50, kind: 'center' },
-    { pos: 95, kind: 'margin' },
-    { pos: 100, kind: 'margin' },
+  const yTargets: SnapTarget[] = [
+    { pos: 0, kind: 'margin', label: 'Top Edge', otherStart: 0, otherEnd: 100 },
+    { pos: 3.4, kind: 'margin', label: 'Safe Margin', otherStart: 0, otherEnd: 100 },
+    { pos: 50, kind: 'center', label: 'Canvas Center', otherStart: 0, otherEnd: 100 },
+    { pos: 95, kind: 'margin', label: 'Footer Margin', otherStart: 0, otherEnd: 100 },
+    { pos: 100, kind: 'margin', label: 'Bottom Edge', otherStart: 0, otherEnd: 100 },
   ];
 
-  for (const other of otherLayers) {
-    if (!other.visible) continue;
+  const visibleOthers = otherLayers.filter((o) => o.visible);
+
+  for (const other of visibleOthers) {
     xTargets.push(
-      { pos: other.x, kind: 'edge' },
-      { pos: other.x + other.width / 2, kind: 'center' },
-      { pos: other.x + other.width, kind: 'edge' }
+      {
+        pos: other.x,
+        kind: 'edge',
+        label: `Left · ${other.name}`,
+        otherStart: other.y,
+        otherEnd: other.y + other.height,
+      },
+      {
+        pos: other.x + other.width / 2,
+        kind: 'center',
+        label: `Center · ${other.name}`,
+        otherStart: other.y,
+        otherEnd: other.y + other.height,
+      },
+      {
+        pos: other.x + other.width,
+        kind: 'edge',
+        label: `Right · ${other.name}`,
+        otherStart: other.y,
+        otherEnd: other.y + other.height,
+      }
     );
     yTargets.push(
-      { pos: other.y, kind: 'edge' },
-      { pos: other.y + other.height / 2, kind: 'center' },
-      { pos: other.y + other.height, kind: 'edge' }
+      {
+        pos: other.y,
+        kind: 'edge',
+        label: `Top · ${other.name}`,
+        otherStart: other.x,
+        otherEnd: other.x + other.width,
+      },
+      {
+        pos: other.y + other.height / 2,
+        kind: 'center',
+        label: `Center · ${other.name}`,
+        otherStart: other.x,
+        otherEnd: other.x + other.width,
+      },
+      {
+        pos: other.y + other.height,
+        kind: 'edge',
+        label: `Bottom · ${other.name}`,
+        otherStart: other.x,
+        otherEnd: other.x + other.width,
+      }
     );
+  }
+
+  // Equal horizontal/vertical spacing between pairs of visible sibling layers
+  const spacingXTolerances: { x: number; gap: number; midY: number; g1Start: number; g1End: number; g2Start: number; g2End: number }[] = [];
+  const spacingYTolerances: { y: number; gap: number; midX: number; g1Start: number; g1End: number; g2Start: number; g2End: number }[] = [];
+
+  if (visibleOthers.length >= 2) {
+    const byX = [...visibleOthers].sort((a, b) => a.x - b.x);
+    for (let i = 0; i < byX.length - 1; i++) {
+      const left = byX[i];
+      const right = byX[i + 1];
+      const betweenSpace = right.x - (left.x + left.width);
+      if (betweenSpace > width + 1) {
+        // Equal gap on both sides when placed between left and right
+        const equalGap = (betweenSpace - width) / 2;
+        const candidateX = left.x + left.width + equalGap;
+        const midY =
+          (Math.max(left.y, right.y, rawY) +
+            Math.min(left.y + left.height, right.y + right.height, rawY + height)) /
+          2;
+        spacingXTolerances.push({
+          x: candidateX,
+          gap: equalGap,
+          midY: Number.isFinite(midY) ? midY : rawY + height / 2,
+          g1Start: left.x + left.width,
+          g1End: candidateX,
+          g2Start: candidateX + width,
+          g2End: right.x,
+        });
+      }
+    }
+
+    const byY = [...visibleOthers].sort((a, b) => a.y - b.y);
+    for (let i = 0; i < byY.length - 1; i++) {
+      const top = byY[i];
+      const bottom = byY[i + 1];
+      const betweenSpace = bottom.y - (top.y + top.height);
+      if (betweenSpace > height + 1) {
+        const equalGap = (betweenSpace - height) / 2;
+        const candidateY = top.y + top.height + equalGap;
+        const midX =
+          (Math.max(top.x, bottom.x, rawX) +
+            Math.min(top.x + top.width, bottom.x + bottom.width, rawX + width)) /
+          2;
+        spacingYTolerances.push({
+          y: candidateY,
+          gap: equalGap,
+          midX: Number.isFinite(midX) ? midX : rawX + width / 2,
+          g1Start: top.y + top.height,
+          g1End: candidateY,
+          g2Start: candidateY + height,
+          g2End: bottom.y,
+        });
+      }
+    }
   }
 
   let bestX = rawX;
   let bestDx = thresholdPct;
-  let guideX: SnapGuide | null = null;
+  let snappedX = false;
 
   const boxXPoints = [
     { offset: 0, val: rawX },
@@ -940,14 +1483,25 @@ export function computeSnapPosition(
       if (diff < bestDx) {
         bestDx = diff;
         bestX = t.pos - pt.offset;
-        guideX = { axis: 'x', position: t.pos, kind: t.kind };
+        snappedX = true;
       }
+    }
+  }
+
+  let matchedSpacingX: (typeof spacingXTolerances)[number] | null = null;
+  for (const sp of spacingXTolerances) {
+    const diff = Math.abs(rawX - sp.x);
+    if (diff < bestDx) {
+      bestDx = diff;
+      bestX = sp.x;
+      snappedX = true;
+      matchedSpacingX = sp;
     }
   }
 
   let bestY = rawY;
   let bestDy = thresholdPct;
-  let guideY: SnapGuide | null = null;
+  let snappedY = false;
 
   const boxYPoints = [
     { offset: 0, val: rawY },
@@ -961,31 +1515,256 @@ export function computeSnapPosition(
       if (diff < bestDy) {
         bestDy = diff;
         bestY = t.pos - pt.offset;
-        guideY = { axis: 'y', position: t.pos, kind: t.kind };
+        snappedY = true;
       }
     }
   }
 
+  let matchedSpacingY: (typeof spacingYTolerances)[number] | null = null;
+  for (const sp of spacingYTolerances) {
+    const diff = Math.abs(rawY - sp.y);
+    if (diff < bestDy) {
+      bestDy = diff;
+      bestY = sp.y;
+      snappedY = true;
+      matchedSpacingY = sp;
+    }
+  }
+
+  const finalX = Math.round(bestX * 100) / 100;
+  const finalY = Math.round(bestY * 100) / 100;
   const guides: SnapGuide[] = [];
-  if (guideX) guides.push(guideX);
-  if (guideY) guides.push(guideY);
+  const matchEps = 0.08;
+
+  if (snappedX) {
+    const finalXPoints = [finalX, finalX + width / 2, finalX + width];
+    const seenPositions = new Set<string>();
+    for (const t of xTargets) {
+      if (finalXPoints.some((p) => Math.abs(p - t.pos) <= matchEps)) {
+        const key = `${t.kind}:${t.pos.toFixed(2)}`;
+        if (seenPositions.has(key)) continue;
+        seenPositions.add(key);
+        guides.push({
+          axis: 'x',
+          position: t.pos,
+          kind: t.kind,
+          label: t.label,
+          spanStart:
+            t.otherStart !== undefined
+              ? Math.min(finalY, t.otherStart)
+              : undefined,
+          spanEnd:
+            t.otherEnd !== undefined
+              ? Math.max(finalY + height, t.otherEnd)
+              : undefined,
+        });
+      }
+    }
+    if (matchedSpacingX && Math.abs(finalX - matchedSpacingX.x) <= matchEps) {
+      const gapStr = `${matchedSpacingX.gap.toFixed(1)}%`;
+      guides.push({
+        axis: 'y',
+        position: Math.max(2, Math.min(98, matchedSpacingX.midY)),
+        kind: 'spacing',
+        label: gapStr,
+        spanStart: matchedSpacingX.g1Start,
+        spanEnd: matchedSpacingX.g1End,
+      });
+      guides.push({
+        axis: 'y',
+        position: Math.max(2, Math.min(98, matchedSpacingX.midY)),
+        kind: 'spacing',
+        label: gapStr,
+        spanStart: matchedSpacingX.g2Start,
+        spanEnd: matchedSpacingX.g2End,
+      });
+    }
+  }
+
+  if (snappedY) {
+    const finalYPoints = [finalY, finalY + height / 2, finalY + height];
+    const seenPositions = new Set<string>();
+    for (const t of yTargets) {
+      if (finalYPoints.some((p) => Math.abs(p - t.pos) <= matchEps)) {
+        const key = `${t.kind}:${t.pos.toFixed(2)}`;
+        if (seenPositions.has(key)) continue;
+        seenPositions.add(key);
+        guides.push({
+          axis: 'y',
+          position: t.pos,
+          kind: t.kind,
+          label: t.label,
+          spanStart:
+            t.otherStart !== undefined
+              ? Math.min(finalX, t.otherStart)
+              : undefined,
+          spanEnd:
+            t.otherEnd !== undefined
+              ? Math.max(finalX + width, t.otherEnd)
+              : undefined,
+        });
+      }
+    }
+    if (matchedSpacingY && Math.abs(finalY - matchedSpacingY.y) <= matchEps) {
+      const gapStr = `${matchedSpacingY.gap.toFixed(1)}%`;
+      guides.push({
+        axis: 'x',
+        position: Math.max(2, Math.min(98, matchedSpacingY.midX)),
+        kind: 'spacing',
+        label: gapStr,
+        spanStart: matchedSpacingY.g1Start,
+        spanEnd: matchedSpacingY.g1End,
+      });
+      guides.push({
+        axis: 'x',
+        position: Math.max(2, Math.min(98, matchedSpacingY.midX)),
+        kind: 'spacing',
+        label: gapStr,
+        spanStart: matchedSpacingY.g2Start,
+        spanEnd: matchedSpacingY.g2End,
+      });
+    }
+  }
 
   return {
-    x: Math.round(bestX * 100) / 100,
-    y: Math.round(bestY * 100) / 100,
+    x: finalX,
+    y: finalY,
     guides,
   };
 }
 
 /**
- * Toggles visibility of calendarGrid layers (used by 'G' shortcut).
+ * Snaps active resize edges against sibling layers and canvas guides.
+ */
+export function computeSnapResize(
+  box: BoundingBox,
+  handle: string,
+  otherLayers: CanvasLayer[],
+  thresholdPct: number = 1.0
+): { box: BoundingBox; guides: SnapGuide[] } {
+  const xTargets: { pos: number; kind: SnapGuide['kind']; label?: string }[] = [
+    { pos: 0, kind: 'margin', label: 'Left Edge' },
+    { pos: 3.4, kind: 'margin', label: 'Safe Margin' },
+    { pos: 50, kind: 'center', label: 'Canvas Center' },
+    { pos: 96.6, kind: 'margin', label: 'Safe Margin' },
+    { pos: 100, kind: 'margin', label: 'Right Edge' },
+  ];
+  const yTargets: { pos: number; kind: SnapGuide['kind']; label?: string }[] = [
+    { pos: 0, kind: 'margin', label: 'Top Edge' },
+    { pos: 3.4, kind: 'margin', label: 'Safe Margin' },
+    { pos: 50, kind: 'center', label: 'Canvas Center' },
+    { pos: 95, kind: 'margin', label: 'Footer Margin' },
+    { pos: 100, kind: 'margin', label: 'Bottom Edge' },
+  ];
+
+  for (const other of otherLayers) {
+    if (!other.visible) continue;
+    xTargets.push(
+      { pos: other.x, kind: 'edge', label: `Left · ${other.name}` },
+      { pos: other.x + other.width / 2, kind: 'center', label: `Center · ${other.name}` },
+      { pos: other.x + other.width, kind: 'edge', label: `Right · ${other.name}` }
+    );
+    yTargets.push(
+      { pos: other.y, kind: 'edge', label: `Top · ${other.name}` },
+      { pos: other.y + other.height / 2, kind: 'center', label: `Center · ${other.name}` },
+      { pos: other.y + other.height, kind: 'edge', label: `Bottom · ${other.name}` }
+    );
+  }
+
+  let { x, y, width, height } = box;
+  const guides: SnapGuide[] = [];
+  const minSize = 2;
+
+  if (handle.includes('e')) {
+    const rightEdge = x + width;
+    let bestDiff = thresholdPct;
+    let bestTarget: (typeof xTargets)[number] | null = null;
+    for (const t of xTargets) {
+      const diff = Math.abs(rightEdge - t.pos);
+      if (diff < bestDiff && t.pos - x >= minSize) {
+        bestDiff = diff;
+        bestTarget = t;
+      }
+    }
+    if (bestTarget) {
+      width = bestTarget.pos - x;
+      guides.push({ axis: 'x', position: bestTarget.pos, kind: bestTarget.kind, label: bestTarget.label });
+    }
+  } else if (handle.includes('w')) {
+    const rightFixed = x + width;
+    let bestDiff = thresholdPct;
+    let bestTarget: (typeof xTargets)[number] | null = null;
+    for (const t of xTargets) {
+      const diff = Math.abs(x - t.pos);
+      if (diff < bestDiff && rightFixed - t.pos >= minSize) {
+        bestDiff = diff;
+        bestTarget = t;
+      }
+    }
+    if (bestTarget) {
+      x = bestTarget.pos;
+      width = rightFixed - x;
+      guides.push({ axis: 'x', position: bestTarget.pos, kind: bestTarget.kind, label: bestTarget.label });
+    }
+  }
+
+  if (handle.includes('s')) {
+    const bottomEdge = y + height;
+    let bestDiff = thresholdPct;
+    let bestTarget: (typeof yTargets)[number] | null = null;
+    for (const t of yTargets) {
+      const diff = Math.abs(bottomEdge - t.pos);
+      if (diff < bestDiff && t.pos - y >= minSize) {
+        bestDiff = diff;
+        bestTarget = t;
+      }
+    }
+    if (bestTarget) {
+      height = bestTarget.pos - y;
+      guides.push({ axis: 'y', position: bestTarget.pos, kind: bestTarget.kind, label: bestTarget.label });
+    }
+  } else if (handle.includes('n')) {
+    const bottomFixed = y + height;
+    let bestDiff = thresholdPct;
+    let bestTarget: (typeof yTargets)[number] | null = null;
+    for (const t of yTargets) {
+      const diff = Math.abs(y - t.pos);
+      if (diff < bestDiff && bottomFixed - t.pos >= minSize) {
+        bestDiff = diff;
+        bestTarget = t;
+      }
+    }
+    if (bestTarget) {
+      y = bestTarget.pos;
+      height = bottomFixed - y;
+      guides.push({ axis: 'y', position: bestTarget.pos, kind: bestTarget.kind, label: bestTarget.label });
+    }
+  }
+
+  return {
+    box: {
+      x: Math.round(x * 100) / 100,
+      y: Math.round(y * 100) / 100,
+      width: Math.round(width * 100) / 100,
+      height: Math.round(height * 100) / 100,
+    },
+    guides,
+  };
+}
+
+/**
+ * Toggles visibility of calendarGrid / yearlyGrid layers (used by 'G' shortcut).
  */
 export function toggleGridVisibility(layers: CanvasLayer[]): CanvasLayer[] {
-  const grids = layers.filter((l) => l.kind === 'calendarGrid');
+  const grids = layers.filter(
+    (l) => l.kind === 'calendarGrid' || l.kind === 'yearlyGrid'
+  );
   if (grids.length === 0) return layers;
   const anyVisible = grids.some((l) => l.visible);
   return layers.map((l) =>
-    l.kind === 'calendarGrid' ? { ...l, visible: !anyVisible } : l
+    l.kind === 'calendarGrid' || l.kind === 'yearlyGrid'
+      ? { ...l, visible: !anyVisible }
+      : l
   );
 }
 
@@ -1004,6 +1783,18 @@ export function toggleLayersLock(
   return layers.map((l) =>
     selSet.has(l.id) ? { ...l, locked: anyUnlocked } : l
   );
+}
+
+/**
+ * Explicitly locks or unlocks every layer in the composition.
+ */
+export function setAllLayersLock(
+  layers: CanvasLayer[],
+  locked: boolean
+): CanvasLayer[] {
+  if (layers.length === 0) return layers;
+  if (layers.every((l) => l.locked === locked)) return layers;
+  return layers.map((l) => (l.locked === locked ? l : { ...l, locked }));
 }
 
 /**

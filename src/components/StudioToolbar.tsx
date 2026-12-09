@@ -21,12 +21,14 @@ import {
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
-import type { AlignMode, DistributeAxis } from '../types/studio';
+import type { AlignMode, CalendarMode, DistributeAxis } from '../types/studio';
 import { UI_MONTH_NAMES_EN } from '../utils/calendarMath';
 
 interface StudioToolbarProps {
   year: number;
   selectedMonth: number;
+  calendarMode?: CalendarMode;
+  onSwitchCalendarMode?: (mode: CalendarMode) => void;
   selectedCount: number;
   alignTarget: 'canvas' | 'selection';
   snapEnabled: boolean;
@@ -57,6 +59,8 @@ interface StudioToolbarProps {
 export const StudioToolbar: React.FC<StudioToolbarProps> = ({
   year,
   selectedMonth,
+  calendarMode = 'monthly',
+  onSwitchCalendarMode,
   selectedCount,
   alignTarget,
   snapEnabled,
@@ -135,11 +139,47 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
           </div>
         )}
 
+        {onSwitchCalendarMode && (
+          <div
+            className="flex items-center rounded-lg bg-neutral-800 p-0.5 border border-neutral-700 text-[11px]"
+            role="group"
+            aria-label="Calendar Version"
+          >
+            <button
+              type="button"
+              data-testid="mode-monthly-btn"
+              onClick={() => onSwitchCalendarMode('monthly')}
+              title="Monthly Planner Version (12 separate pages)"
+              className={`px-2 py-0.5 rounded-md whitespace-nowrap transition-colors ${
+                calendarMode === 'monthly'
+                  ? 'bg-blue-600 text-white font-semibold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              12P Monthly
+            </button>
+            <button
+              type="button"
+              data-testid="mode-yearly-btn"
+              onClick={() => onSwitchCalendarMode('yearly')}
+              title="Single-Page 12-Month Calendar (No planner)"
+              className={`px-2 py-0.5 rounded-md whitespace-nowrap transition-colors ${
+                calendarMode === 'yearly'
+                  ? 'bg-blue-600 text-white font-semibold'
+                  : 'text-neutral-400 hover:text-neutral-200'
+              }`}
+            >
+              1P All-12
+            </button>
+          </div>
+        )}
+
         <div className="flex items-center gap-0.5 border border-neutral-700 rounded-lg px-0.5 py-0.5">
           <button
             type="button"
             onClick={onPrevMonth}
-            aria-label="Previous Month"
+            aria-label={calendarMode === 'yearly' ? 'Previous Theme Preset' : 'Previous Month'}
+            title={calendarMode === 'yearly' ? 'Cycle month color palette' : 'Previous Month'}
             className="p-1 rounded hover:bg-neutral-800 text-neutral-300"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
@@ -148,12 +188,15 @@ export const StudioToolbar: React.FC<StudioToolbarProps> = ({
             data-testid="active-month-label"
             className="text-[11px] font-semibold text-neutral-100 px-1 min-w-[88px] text-center tabular-nums whitespace-nowrap"
           >
-            {UI_MONTH_NAMES_EN[selectedMonth]} {year}
+            {calendarMode === 'yearly'
+              ? `${year} (All 12)`
+              : `${UI_MONTH_NAMES_EN[selectedMonth]} ${year}`}
           </span>
           <button
             type="button"
             onClick={onNextMonth}
-            aria-label="Next Month"
+            aria-label={calendarMode === 'yearly' ? 'Next Theme Preset' : 'Next Month'}
+            title={calendarMode === 'yearly' ? 'Cycle month color palette' : 'Next Month'}
             className="p-1 rounded hover:bg-neutral-800 text-neutral-300"
           >
             <ChevronRight className="w-3.5 h-3.5" />

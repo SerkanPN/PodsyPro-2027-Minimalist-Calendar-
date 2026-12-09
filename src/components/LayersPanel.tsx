@@ -22,7 +22,7 @@ import {
   Ungroup,
   Unlock,
 } from 'lucide-react';
-import type { CanvasLayer, LayerKind } from '../types/studio';
+import type { CalendarMode, CanvasLayer, LayerKind } from '../types/studio';
 
 interface LayersPanelProps {
   layers: CanvasLayer[];
@@ -35,9 +35,12 @@ interface LayersPanelProps {
   onBatchRenameLayers?: (prefix: string, suffix: string, appendNumber: boolean) => void;
   onGroupSelected?: () => void;
   onUngroupSelected?: () => void;
+  onLockAll?: () => void;
+  onUnlockAll?: () => void;
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
   onAddLayer: (kind: LayerKind, imageUrl?: string) => void;
+  calendarMode?: CalendarMode;
 }
 
 function LayerKindIcon({ kind }: { kind: LayerKind }) {
@@ -52,6 +55,8 @@ function LayerKindIcon({ kind }: { kind: LayerKind }) {
       return <Type className="w-3.5 h-3.5" />;
     case 'calendarGrid':
       return <CalendarDays className="w-3.5 h-3.5" />;
+    case 'yearlyGrid':
+      return <CalendarDays className="w-3.5 h-3.5 text-blue-400" />;
     case 'shape':
       return <Square className="w-3.5 h-3.5" />;
     case 'image':
@@ -63,12 +68,17 @@ function LayerKindIcon({ kind }: { kind: LayerKind }) {
   }
 }
 
-const CORE_MODULE_OPTIONS: { kind: LayerKind; label: string }[] = [
+const MONTHLY_MODULE_OPTIONS: { kind: LayerKind; label: string }[] = [
   { kind: 'monthTitle', label: 'Month Title' },
   { kind: 'yearLabel', label: 'Year Label' },
   { kind: 'miniCalendar', label: 'Next Month Mini' },
   { kind: 'weekdayHeader', label: 'Weekday Header' },
   { kind: 'calendarGrid', label: 'Calendar Grid' },
+];
+
+const YEARLY_MODULE_OPTIONS: { kind: LayerKind; label: string }[] = [
+  { kind: 'yearLabel', label: 'Year Title' },
+  { kind: 'yearlyGrid', label: '12-Month Calendar Grid' },
 ];
 
 export const LayersPanel: React.FC<LayersPanelProps> = ({
@@ -82,9 +92,12 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
   onBatchRenameLayers,
   onGroupSelected,
   onUngroupSelected,
+  onLockAll,
+  onUnlockAll,
   onDuplicateLayer,
   onDeleteLayer,
   onAddLayer,
+  calendarMode = 'monthly',
 }) => {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameVal, setRenameVal] = useState('');
@@ -100,9 +113,12 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
 
   const ordered = [...layers].sort((a, b) => b.zIndex - a.zIndex);
   const existingKinds = new Set(layers.map((l) => l.kind));
-  const missingCore = CORE_MODULE_OPTIONS.filter((o) => !existingKinds.has(o.kind));
+  const coreOptions = calendarMode === 'yearly' ? YEARLY_MODULE_OPTIONS : MONTHLY_MODULE_OPTIONS;
+  const missingCore = coreOptions.filter((o) => !existingKinds.has(o.kind));
   const selectedLayers = layers.filter((l) => selectedLayerIds.includes(l.id));
   const hasGroupedInSelection = selectedLayers.some((l) => Boolean(l.groupId));
+  const allLocked = layers.length > 0 && layers.every((l) => l.locked);
+  const allUnlocked = layers.length > 0 && layers.every((l) => !l.locked);
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -171,6 +187,36 @@ export const LayersPanel: React.FC<LayersPanelProps> = ({
             className="hidden"
           />
         </div>
+
+        {/* Composition Lock All / Unlock All */}
+        {layers.length > 0 && (onLockAll || onUnlockAll) && (
+          <div className="grid grid-cols-2 gap-1.5 pt-0.5">
+            {onLockAll && (
+              <button
+                type="button"
+                disabled={allLocked}
+                onClick={onLockAll}
+                title="Lock every layer in the composition"
+                className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:border-amber-500/60 hover:text-amber-300 text-[11px] font-medium text-neutral-300 disabled:opacity-40 whitespace-nowrap transition-colors"
+              >
+                <Lock className="w-3 h-3 text-amber-400" />
+                Lock All
+              </button>
+            )}
+            {onUnlockAll && (
+              <button
+                type="button"
+                disabled={allUnlocked}
+                onClick={onUnlockAll}
+                title="Unlock every layer in the composition"
+                className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-lg border border-neutral-700 bg-neutral-800/80 hover:border-emerald-500/60 hover:text-emerald-300 text-[11px] font-medium text-neutral-300 disabled:opacity-40 whitespace-nowrap transition-colors"
+              >
+                <Unlock className="w-3 h-3 text-emerald-400" />
+                Unlock All
+              </button>
+            )}
+          </div>
+        )}
 
         {/* Group / Ungroup & Batch Rename Tools */}
         {selectedLayerIds.length >= 2 && (

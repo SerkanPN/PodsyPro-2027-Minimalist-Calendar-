@@ -15,12 +15,15 @@ import {
   alignLayers,
   computeSnapPosition,
   createDefaultLayers,
+  createYearlyDefaultLayers,
   distributeLayers,
   getGroupBounds,
   reflowLayersForAspectRatio,
   reorderLayer,
   resizeGroupLayers,
+  resolveYearlyGridColumns,
   rotateGroupLayers,
+  switchCalendarMode,
   syncSystemicLayersAcrossMonths,
 } from './layoutEngine';
 import { createPhysChunk, injectPngDpi } from './pngEncoder';
@@ -563,4 +566,320 @@ test('specTextGenerator includes Etsy template, 12 month lines, shop name, and l
   assert.ok(txt.includes('blend=normal'));
   assert.ok(txt.includes('musicposter.shop'));
 });
+
+import { computeSnapResize, setAllLayersLock } from './layoutEngine';
+import {
+  MAX_SESSION_SNAPSHOTS,
+  clearSessionSnapshots,
+  loadSessionSnapshots,
+  saveSessionSnapshot,
+} from './sessionRecovery';
+
+test('setAllLayersLock locks and unlocks every layer cleanly', () => {
+  const base = createDefaultLayers(ORIGINAL_RETRO_MONTHS[0], 2, 3);
+  const lockedAll = setAllLayersLock(base, true);
+  assert.ok(lockedAll.every((l) => l.locked === true));
+  const unlockedAll = setAllLayersLock(lockedAll, false);
+  assert.ok(unlockedAll.every((l) => l.locked === false));
+  // Calling when already unlocked returns same reference
+  assert.equal(setAllLayersLock(unlockedAll, false), unlockedAll);
+});
+
+test('smart snapping guides emit sibling labels/spans, spacing guides, and snap resize edges', () => {
+  const base = createDefaultLayers(ORIGINAL_RETRO_MONTHS[0], 2, 3);
+  const leftBox = { ...base[0], id: 'left-box', name: 'Left Box', x: 10, y: 20, width: 10, height: 15, visible: true };
+  const rightBox = { ...base[1], id: 'right-box', name: 'Right Box', x: 60, y: 20, width: 10, height: 15, visible: true };
+
+  // Snap to left-box left edge & top edge with spans and labels
+  const edgeSnap = computeSnapPosition(10.4, 20.5, 12, 10, [leftBox, rightBox], 1.2);
+  assert.equal(edgeSnap.x, 10);
+  assert.equal(edgeSnap.y, 20);
+  const xGuide = edgeSnap.guides.find((g) => g.axis === 'x' && g.kind === 'edge');
+  assert.ok(xGuide);
+  assert.ok(xGuide!.label?.includes('Left Box'));
+  assert.equal(xGuide!.spanStart, 20);
+  assert.equal(xGuide!.spanEnd, 35);
+
+  // Spacing between leftBox (ends at 20) and rightBox (starts at 60) is 40.
+  // For width 10, equal gap on each side = (40 - 10) / 2 = 15 -> candidateX = 35.
+  const spaceSnap = computeSnapPosition(35.3, 20, 10, 10, [leftBox, rightBox], 1.2);
+  assert.equal(spaceSnap.x, 35);
+  const spacingGuides = spaceSnap.guides.filter((g) => g.kind === 'spacing');
+  assert.equal(spacingGuides.length, 2);
+  assert.equal(spacingGuides[0].label, '15.0%');
+
+  // Resize east handle near rightBox.x (60)
+  const resizeSnap = computeSnapResize(
+    { x: 20, y: 20, width: 39.4, height: 15 },
+    'e',
+    [leftBox, rightBox],
+    1.2
+  );
+  assert.equal(resizeSnap.box.width, 40);
+  assert.ok(resizeSnap.guides.some((g) => g.axis === 'x' && g.position === 60));
+});
+
+test('sessionRecovery maintains rolling 5-state cap, deduplicates identical states, and compacts on quota errors', () => {
+  const mem = new Map<string, string>();
+  const mockStorage: Storage = {
+    get length() { return mem.size; },
+    clear() { mem.clear(); },
+    key(i) { return Array.from(mem.keys())[i] ?? null; },
+    getItem(k) { return mem.get(k) ?? null; },
+    setItem(k, v) { mem.set(k, v); },
+    removeItem(k) { mem.delete(k); },
+  };
+
+  const makeState = (year: number): StudioState => ({
+    year,
+    selectedMonth: 0,
+    viewMode: 'editor',
+    language: 'en',
+    weekStart: 0,
+    weekdayFormat: 'short',
+    holidayPreset: 'us',
+    aspectRatio: { id: '2-3', label: 'Poster 2:3', w: 2, h: 3, category: 'Poster' },
+    autoReflow: true,
+    snapEnabled: true,
+    showWeekNumbers: true,
+    activePaletteId: COLOR_PALETTES[0].id,
+    titleFormat: 'short',
+    dayNotes: {},
+    customSpecialDays: [],
+    listingSettings: { shopName: 'musicposter.shop', licenseNote: 'Personal', fileFormats: 'PNG', dpi: 300 },
+    months: ORIGINAL_RETRO_MONTHS.map((t) => ({
+      theme: { ...t },
+      background: {
+        color: t.bg,
+        imageFit: 'cover',
+        imageOpacity: 1,
+        imageBlur: 0,
+        imageScale: 1,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+        overlayColor: '#000000',
+        overlayOpacity: 0,
+      },
+      layers: createDefaultLayers(t, 2, 3),
+    })),
+  });
+
+  // Deduplicates identical consecutive state unless forceDuplicate = true
+  saveSessionSnapshot(makeState(2027), 'First', mockStorage, false);
+  saveSessionSnapshot(makeState(2027), 'Duplicate Ignored', mockStorage, false);
+  assert.equal(loadSessionSnapshots(mockStorage).length, 1);
+
+  saveSessionSnapshot(makeState(2027), 'Forced Manual', mockStorage, true);
+  assert.equal(loadSessionSnapshots(mockStorage).length, 2);
+
+  // Rolling cap at MAX_SESSION_SNAPSHOTS (5)
+  for (let y = 2028; y <= 2033; y++) {
+    saveSessionSnapshot(makeState(y), `Year ${y}`, mockStorage, false);
+  }
+  const saved = loadSessionSnapshots(mockStorage);
+  assert.equal(saved.length, MAX_SESSION_SNAPSHOTS);
+  assert.equal(saved[0].year, 2033);
+  assert.equal(saved[4].year, 2029);
+
+  // Quota error fallback compacts large inline imageUrls
+  const bigState = makeState(2034);
+  bigState.months[0].background.imageUrl = 'data:image/png;base64,' + 'A'.repeat(45000);
+  let throwsFirst = true;
+  const quotaStorage: Pick<Storage, 'getItem' | 'setItem'> = {
+    getItem: (k) => mockStorage.getItem(k),
+    setItem: (k, v) => {
+      if (throwsFirst && v.includes('AAAA')) {
+        throwsFirst = false;
+        throw new Error('QuotaExceededError');
+      }
+      mockStorage.setItem(k, v);
+    },
+  };
+  const afterQuota = saveSessionSnapshot(bigState, 'Large Bg', quotaStorage, false);
+  assert.equal(afterQuota[0].state.months[0].background.imageUrl, undefined);
+
+  clearSessionSnapshots(mockStorage);
+  assert.equal(loadSessionSnapshots(mockStorage).length, 0);
+});
+
+test('single-page 12-month poster mode builds non-planner yearlyGrid, reflows, toggles visibility, and roundtrips state cleanly', () => {
+  assert.equal(resolveYearlyGridColumns(2, 3, 'auto'), 3);
+  assert.equal(resolveYearlyGridColumns(1, 1, 'auto'), 4);
+  assert.equal(resolveYearlyGridColumns(4, 3, 'auto'), 4);
+  assert.equal(resolveYearlyGridColumns(16, 9, 'auto'), 6);
+  assert.equal(resolveYearlyGridColumns(2, 3, 2), 2);
+
+  const yLayers = createYearlyDefaultLayers(ORIGINAL_RETRO_MONTHS[0], 2, 3);
+  assert.ok(yLayers.some((l) => l.kind === 'yearlyGrid'));
+  assert.ok(!yLayers.some((l) => l.kind === 'calendarGrid'));
+  const yGrid = yLayers.find((l) => l.kind === 'yearlyGrid')!;
+  assert.ok(yGrid.y + yGrid.height < 95);
+
+  // Toggle grid visibility supports yearlyGrid
+  const hiddenY = toggleGridVisibility(yLayers);
+  assert.equal(hiddenY.find((l) => l.kind === 'yearlyGrid')!.visible, false);
+  const shownY = toggleGridVisibility(hiddenY);
+  assert.equal(shownY.find((l) => l.kind === 'yearlyGrid')!.visible, true);
+
+  // Reflow keeps yearlyGrid without reverting to planner calendarGrid
+  const wideY = reflowLayersForAspectRatio(yLayers, ORIGINAL_RETRO_MONTHS[0], 16, 9);
+  assert.ok(wideY.some((l) => l.kind === 'yearlyGrid'));
+  assert.ok(!wideY.some((l) => l.kind === 'calendarGrid'));
+
+  // switchCalendarMode preserves edits across monthly <-> yearly roundtrip
+  const initialState: StudioState = {
+    year: 2027,
+    selectedMonth: 0,
+    calendarMode: 'monthly',
+    viewMode: 'editor',
+    language: 'en',
+    weekStart: 0,
+    weekdayFormat: 'short',
+    holidayPreset: 'us',
+    aspectRatio: { id: '2-3', label: 'Poster 2:3', w: 2, h: 3, category: 'Poster' },
+    autoReflow: true,
+    snapEnabled: true,
+    showWeekNumbers: false,
+    activePaletteId: COLOR_PALETTES[0].id,
+    titleFormat: 'short',
+    dayNotes: {},
+    customSpecialDays: [],
+    listingSettings: {
+      shopName: 'musicposter.shop',
+      licenseNote: 'Personal use only.',
+      fileFormats: 'PNG, JPEG, PDF & SVG',
+      dpi: 300,
+    },
+    months: ORIGINAL_RETRO_MONTHS.map((t, idx) => ({
+      theme: { ...t },
+      background: {
+        color: t.bg,
+        imageFit: 'cover',
+        imageOpacity: 1,
+        imageBlur: 0,
+        imageScale: 1,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+        overlayColor: '#000000',
+        overlayOpacity: 0,
+      },
+      layers: createDefaultLayers(t, 2, 3).map((l) =>
+        idx === 0 && l.kind === 'monthTitle' ? { ...l, customText: 'JAN CUSTOM' } : l
+      ),
+    })),
+  };
+
+  const inYearly = switchCalendarMode(initialState, 'yearly');
+  assert.equal(inYearly.calendarMode, 'yearly');
+  assert.ok(inYearly.months[0].layers.some((l) => l.kind === 'yearlyGrid'));
+  assert.ok(!inYearly.months[0].layers.some((l) => l.kind === 'calendarGrid'));
+
+  const customizedYearly: StudioState = {
+    ...inYearly,
+    months: inYearly.months.map((m) => ({
+      ...m,
+      layers: m.layers.map((l) =>
+        l.kind === 'yearlyGrid' ? { ...l, yearlyHeaderStyle: 'underline' as const } : l
+      ),
+    })),
+  };
+
+  const backToMonthly = switchCalendarMode(customizedYearly, 'monthly');
+  assert.equal(backToMonthly.calendarMode, 'monthly');
+  assert.equal(
+    backToMonthly.months[0].layers.find((l) => l.kind === 'monthTitle')?.customText,
+    'JAN CUSTOM'
+  );
+
+  const backToYearly = switchCalendarMode(backToMonthly, 'yearly');
+  assert.equal(
+    backToYearly.months[0].layers.find((l) => l.kind === 'yearlyGrid')?.yearlyHeaderStyle,
+    'underline'
+  );
+
+  const yearlySpec = generateCalendarSpecText(customizedYearly);
+  assert.ok(yearlySpec.includes('Single Page All 12 Months'));
+  assert.ok(yearlySpec.includes('compact date matrix — no planner boxes'));
+  assert.ok(!yearlySpec.includes('12 monthly pages'));
+});
+
+test('single-page 12-month poster preserves and syncs exact active theme fonts both ways', () => {
+  const customMonthly: StudioState = {
+    year: 2027,
+    selectedMonth: 0,
+    calendarMode: 'monthly',
+    viewMode: 'editor',
+    language: 'en',
+    weekStart: 0,
+    weekdayFormat: 'short',
+    holidayPreset: 'us',
+    aspectRatio: { id: '2-3', label: 'Poster 2:3', w: 2, h: 3, category: 'Poster' },
+    autoReflow: true,
+    snapEnabled: true,
+    showWeekNumbers: false,
+    activePaletteId: COLOR_PALETTES[0].id,
+    titleFormat: 'short',
+    dayNotes: {},
+    customSpecialDays: [],
+    months: ORIGINAL_RETRO_MONTHS.map((t) => ({
+      theme: { ...t },
+      background: {
+        color: t.bg,
+        imageFit: 'cover',
+        imageOpacity: 1,
+        imageBlur: 0,
+        imageScale: 1,
+        imageOffsetX: 0,
+        imageOffsetY: 0,
+        overlayColor: '#000000',
+        overlayOpacity: 0,
+      },
+      layers: createDefaultLayers(t, 2, 3).map((l) => {
+        if (l.kind === 'monthTitle') return { ...l, fontFamily: 'Playfair Display', fontWeight: 700 };
+        if (l.kind === 'calendarGrid') return { ...l, fontFamily: 'Space Mono', fontWeight: 700 };
+        return l;
+      }),
+    })),
+  };
+
+  const toYearly = switchCalendarMode(customMonthly, 'yearly');
+  const yYear = toYearly.months[0].layers.find((l) => l.kind === 'yearLabel');
+  const yGrid = toYearly.months[0].layers.find((l) => l.kind === 'yearlyGrid');
+  assert.equal(yYear?.fontFamily, 'Playfair Display');
+  assert.equal(yGrid?.yearlyMonthTitleFontFamily, 'Playfair Display');
+  assert.equal(yGrid?.fontFamily, 'Space Mono');
+
+  const specTxt = generateCalendarSpecText(toYearly);
+  assert.ok(specTxt.includes('Font: Playfair Display'));
+
+  const editedYearly: StudioState = {
+    ...toYearly,
+    months: toYearly.months.map((m) => ({
+      ...m,
+      layers: m.layers.map((l) => {
+        if (l.kind === 'yearLabel') return { ...l, fontFamily: 'Anton' };
+        if (l.kind === 'yearlyGrid') {
+          return {
+            ...l,
+            yearlyMonthTitleFontFamily: 'Anton',
+            fontFamily: 'JetBrains Mono',
+          };
+        }
+        return l;
+      }),
+    })),
+  };
+
+  const backMonthly = switchCalendarMode(editedYearly, 'monthly');
+  assert.equal(
+    backMonthly.months[0].layers.find((l) => l.kind === 'monthTitle')?.fontFamily,
+    'Anton'
+  );
+  assert.equal(
+    backMonthly.months[0].layers.find((l) => l.kind === 'calendarGrid')?.fontFamily,
+    'JetBrains Mono'
+  );
+});
+
+
 

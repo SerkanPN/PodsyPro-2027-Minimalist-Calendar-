@@ -18,7 +18,7 @@ import {
 } from './calendarMath';
 import { computePrintDimensions } from './dimensions';
 import { ensureFontLoaded, getFontCssStack } from './fonts';
-import { BRAND_FOOTER_TEXT } from './layoutEngine';
+import { BRAND_FOOTER_TEXT, resolveYearlyGridColumns } from './layoutEngine';
 import { COLOR_PALETTES } from './palettes';
 import { DEFAULT_LISTING_SETTINGS } from './specTextGenerator';
 import { stickerToDataUri } from './stickers';
@@ -78,6 +78,7 @@ export async function preloadStateImages(state: StudioState): Promise<Map<string
     for (const l of m.layers) {
       if (!l.visible) continue;
       if (l.fontFamily) fonts.add(l.fontFamily);
+      if (l.yearlyMonthTitleFontFamily) fonts.add(l.yearlyMonthTitleFontFamily);
       if (l.imageUrl) urls.add(l.imageUrl);
       if (l.kind === 'sticker') urls.add(stickerToDataUri(l.stickerId, l.color));
     }
@@ -579,6 +580,142 @@ export function drawCalendarSheet(
           }
         }
       }
+    } else if (layer.kind === 'yearlyGrid') {
+      const cols = resolveYearlyGridColumns(targetW, targetH, layer.yearlyColumns);
+      const rows = Math.ceil(12 / cols);
+      const wkFormat = state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat;
+      const wkLabels = getWeekdayLabels(state.language, state.weekStart, wkFormat);
+      const headerTitleColor =
+        layer.colorRole === 'custom'
+          ? layer.color
+          : layer.yearlyMonthTitleColor || monthData.theme.title || layer.color;
+      const accentColor = layer.weekendTintColor || monthData.theme.accent || layer.color;
+      const headerStyle = layer.yearlyHeaderStyle ?? 'rule';
+      const showDots = layer.yearlyShowSpecialDots !== false;
+      const titleFontStack = layer.yearlyMonthTitleFontFamily
+        ? getFontCssStack(layer.yearlyMonthTitleFontFamily)
+        : fontStack;
+      const titleFontWeight = layer.yearlyMonthTitleFontWeight ?? 700;
+
+      const gapX = lw * (cols >= 6 ? 0.022 : 0.034);
+      const gapY = lh * (rows <= 2 ? 0.05 : 0.036);
+      const cardW = (lw - gapX * (cols - 1)) / cols;
+      const cardH = (lh - gapY * (rows - 1)) / rows;
+      const headerH = cardH * 0.19;
+      const bodyH = cardH - headerH;
+      const dayColW = cardW / 7;
+      const dayRowH = bodyH / 7;
+      const dayScale = (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1);
+      const titleSize = Math.max(4, Math.min(headerH * 0.66, cardW * 0.13) * (layer.fontSizeScale || 1));
+      const wkChars = Math.max(1, ...wkLabels.map((w) => w.length));
+      const wkSize = Math.max(3, Math.min(dayRowH * 0.56, (dayColW * 0.85) / (wkChars * 0.58)) * dayScale);
+      const daySize = Math.max(3.5, Math.min(dayColW * 0.48, dayRowH * 0.62) * dayScale);
+
+      const transformText = (txt: string) =>
+        layer.textTransform === 'uppercase'
+          ? txt.toUpperCase()
+          : layer.textTransform === 'lowercase'
+          ? txt.toLowerCase()
+          : txt;
+
+      for (let m = 0; m < 12; m++) {
+        const mc = m % cols;
+        const mr = Math.floor(m / cols);
+        const mx = lx + mc * (cardW + gapX);
+        const my = ly + mr * (cardH + gapY);
+
+        const mTitle = transformText(MONTH_NAMES[state.language][state.titleFormat][m]);
+        ctx.fillStyle = headerTitleColor;
+        ctx.font = `${titleFontWeight} ${titleSize}px ${titleFontStack}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(mTitle, mx, my + headerH - Math.max(1, shortest * 0.002), cardW);
+
+        if (headerStyle === 'underline') {
+          ctx.fillStyle = accentColor;
+          ctx.fillRect(
+            mx,
+            my + headerH - Math.max(1, shortest * 0.0022),
+            cardW,
+            Math.max(1, shortest * 0.0022)
+          );
+        } else if (headerStyle === 'rule') {
+          ctx.save();
+          ctx.globalAlpha *= 0.28;
+          ctx.fillStyle = layer.color;
+          ctx.fillRect(
+            mx,
+            my + headerH - Math.max(0.5, shortest * 0.001),
+            cardW,
+            Math.max(0.5, shortest * 0.001)
+          );
+          ctx.restore();
+        }
+
+        const bodyTop = my + headerH;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.save();
+        ctx.globalAlpha *= 0.68;
+        ctx.fillStyle = layer.color;
+        ctx.font = `700 ${wkSize}px ${fontStack}`;
+        for (let c = 0; c < 7; c++) {
+          ctx.fillText(
+            transformText(wkLabels[c]),
+            mx + dayColW * (c + 0.5),
+            bodyTop + dayRowH * 0.5,
+            dayColW * 0.92
+          );
+        }
+        ctx.restore();
+
+        const days = getDaysInMonth(state.year, m);
+        const offset = getFirstColumnOffset(state.year, m, state.weekStart);
+
+        for (let d = 1; d <= days; d++) {
+          const cellIdx = offset + d - 1;
+          const r = Math.floor(cellIdx / 7) + 1;
+          const c = cellIdx % 7;
+          const cellX = mx + c * dayColW;
+          const cellY = bodyTop + r * dayRowH;
+          const jsDay = (state.weekStart + c) % 7;
+          const isWeekend = jsDay === 0 || jsDay === 6;
+
+          const customDay = state.customSpecialDays?.find(
+            (sd) => sd.month === m && sd.day === d
+          );
+          const noteKey = `${state.year}-${m}-${d}`;
+          const hasSpecial = Boolean(
+            state.dayNotes[noteKey] || holidays[`${m}-${d}`] || customDay
+          );
+
+          if (layer.weekendTint && isWeekend) {
+            ctx.save();
+            ctx.globalAlpha *= 0.14;
+            ctx.fillStyle = accentColor;
+            ctx.fillRect(cellX + 0.5, cellY + 0.5, Math.max(1, dayColW - 1), Math.max(1, dayRowH - 1));
+            ctx.restore();
+          }
+
+          ctx.fillStyle = layer.color;
+          ctx.font = `${isWeekend || hasSpecial ? 700 : layer.fontWeight || 500} ${daySize}px ${fontStack}`;
+          ctx.fillText(
+            String(d),
+            cellX + dayColW * 0.5,
+            cellY + dayRowH * (showDots && hasSpecial ? 0.44 : 0.5)
+          );
+
+          if (showDots && hasSpecial && dayColW >= 5) {
+            const dotR = Math.max(0.8, daySize * 0.12);
+            ctx.save();
+            ctx.fillStyle = customDay?.color || accentColor;
+            ctx.beginPath();
+            ctx.arc(cellX + dayColW * 0.5, cellY + dayRowH * 0.78, dotR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
+        }
+      }
     } else if (layer.kind === 'text') {
       const fs = shortest * 0.032 * (layer.fontSizeScale || 1);
       ctx.font = `${layer.fontWeight || 600} ${fs}px ${fontStack}`;
@@ -672,8 +809,11 @@ export async function renderMockupCanvas(
   const images = preloadedImages ?? (await preloadStateImages(state));
   const activeMonth = monthOverride ?? state.mockupConfigs?.[def.id]?.monthIndex ?? def.monthIndex;
   const activeTheme = state.months[state.selectedMonth]?.theme || state.months[0].theme;
+  const curLayers = state.months[state.selectedMonth]?.layers || [];
   const titleFontFamily =
-    state.months[state.selectedMonth]?.layers.find((l) => l.kind === 'monthTitle')?.fontFamily ||
+    curLayers.find((l) => l.kind === 'monthTitle')?.fontFamily ||
+    curLayers.find((l) => l.kind === 'yearlyGrid')?.yearlyMonthTitleFontFamily ||
+    curLayers.find((l) => l.kind === 'yearLabel')?.fontFamily ||
     'Plus Jakarta Sans';
   const titleFontStack = getFontCssStack(titleFontFamily);
   const shopName = state.listingSettings?.shopName || BRAND_FOOTER_TEXT;
@@ -738,11 +878,21 @@ export async function renderMockupCanvas(
       images,
     });
 
-    // Potted fiddle-leaf fig silhouette on left
+    // Subtle centered studio floor contact shadow directly beneath the hanging hero sheet
     ctx.save();
-    ctx.fillStyle = 'rgba(40, 50, 40, 0.65)';
+    const contactShadow = ctx.createRadialGradient(
+      W * 0.5,
+      H * 0.875,
+      20,
+      W * 0.5,
+      H * 0.875,
+      sheetW * 0.56
+    );
+    contactShadow.addColorStop(0, 'rgba(30, 20, 12, 0.24)');
+    contactShadow.addColorStop(1, 'rgba(30, 20, 12, 0)');
+    ctx.fillStyle = contactShadow;
     ctx.beginPath();
-    ctx.ellipse(W * 0.12, H * 0.86, 60, 20, 0, 0, Math.PI * 2);
+    ctx.ellipse(W * 0.5, H * 0.875, sheetW * 0.52, 22, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
 
@@ -816,9 +966,14 @@ export async function renderMockupCanvas(
     ctx.fillRect(sx - 16, sy - 14, sw + 32, 22);
     ctx.fillRect(sx - 16, sy + sh - 8, sw + 32, 22);
 
-    // Decorative Credenza / Desk at bottom
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(W * 0.15, H * 0.81, W * 0.7, H * 0.08);
+    // Clean architectural baseboard molding and subtle floor ambient shadow
+    ctx.fillStyle = roomTheme.includes('industrial') ? '#494b50' : '#f3efe9';
+    ctx.fillRect(0, H * 0.812, W, H * 0.008);
+    const seamGrad = ctx.createLinearGradient(0, H * 0.82, 0, H * 0.87);
+    seamGrad.addColorStop(0, 'rgba(0, 0, 0, 0.14)');
+    seamGrad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = seamGrad;
+    ctx.fillRect(0, H * 0.82, W, H * 0.05);
 
     // Room Label Caption
     ctx.fillStyle = roomTheme.includes('industrial') ? '#e5e7eb' : '#4b5563';

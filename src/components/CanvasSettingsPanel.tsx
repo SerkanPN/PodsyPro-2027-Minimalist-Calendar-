@@ -9,6 +9,7 @@ import type {
   AspectRatio,
   BackgroundConfig,
   CalendarLanguage,
+  CalendarMode,
   CustomSpecialDay,
   HolidayPreset,
   StudioState,
@@ -32,6 +33,7 @@ import {
 interface CanvasSettingsPanelProps {
   state: StudioState;
   onUpdateState: (patch: Partial<StudioState>) => void;
+  onSwitchCalendarMode?: (mode: CalendarMode) => void;
   onChangeAspectRatio: (ratio: AspectRatio) => void;
   onManualReflow: () => void;
   onApplyLayoutToAllMonths?: () => void;
@@ -43,6 +45,7 @@ interface CanvasSettingsPanelProps {
 export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
   state,
   onUpdateState,
+  onSwitchCalendarMode,
   onChangeAspectRatio,
   onManualReflow,
   onApplyLayoutToAllMonths,
@@ -102,8 +105,54 @@ export const CanvasSettingsPanel: React.FC<CanvasSettingsPanelProps> = ({
     e.target.value = '';
   };
 
+  const calendarMode: CalendarMode = state.calendarMode ?? 'monthly';
+
   return (
     <div className="h-full overflow-y-auto p-3 space-y-4">
+      {/* Calendar Edition Switcher */}
+      {onSwitchCalendarMode && (
+        <section className="space-y-2 pb-3 border-b border-neutral-800">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-semibold text-neutral-200">
+              Calendar Format
+            </h3>
+            <span className="text-[10px] font-mono text-blue-400">
+              {calendarMode === 'yearly' ? '1 Page · 12M' : '12 Pages'}
+            </span>
+          </div>
+          <div
+            className="grid grid-cols-2 gap-1.5"
+            role="group"
+            aria-label="Calendar Format Mode"
+          >
+            <button
+              type="button"
+              onClick={() => onSwitchCalendarMode('monthly')}
+              className={`px-2 py-2 rounded-lg border text-left transition-colors ${
+                calendarMode === 'monthly'
+                  ? 'border-blue-500 bg-blue-950/50 text-blue-100'
+                  : 'border-neutral-800 bg-neutral-900 hover:border-neutral-700 text-neutral-300'
+              }`}
+            >
+              <div className="text-[11px] font-semibold">Monthly Planner</div>
+              <div className="text-[10px] text-neutral-400">12 separate pages</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => onSwitchCalendarMode('yearly')}
+              className={`px-2 py-2 rounded-lg border text-left transition-colors ${
+                calendarMode === 'yearly'
+                  ? 'border-blue-500 bg-blue-950/50 text-blue-100'
+                  : 'border-neutral-800 bg-neutral-900 hover:border-neutral-700 text-neutral-300'
+              }`}
+            >
+              <div className="text-[11px] font-semibold">12-Month Poster</div>
+              <div className="text-[10px] text-neutral-400">1 page · no planner</div>
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Calendar Core Settings */}
       <section className="space-y-2.5">
         <h3 className="text-xs font-semibold text-neutral-200">

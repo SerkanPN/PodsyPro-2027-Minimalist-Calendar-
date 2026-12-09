@@ -14,6 +14,7 @@ import {
   BRAND_FOOTER_TEXT,
   centerLayersOnCanvas,
   computeSnapPosition,
+  computeSnapResize,
   distributeLayers,
   expandGroupSelection,
   flipSelectedLayers,
@@ -241,6 +242,23 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
           } else {
             width = height * ratio;
           }
+        }
+
+        if (state.snapEnabled && !e.shiftKey) {
+          const others = ds.initialLayers.filter((l) => l.id !== ds.layerId);
+          const snappedResize = computeSnapResize(
+            { x, y, width, height },
+            ds.handle,
+            others,
+            1.0
+          );
+          x = snappedResize.box.x;
+          y = snappedResize.box.y;
+          width = snappedResize.box.width;
+          height = snappedResize.box.height;
+          setSnapGuides(snappedResize.guides);
+        } else {
+          setSnapGuides([]);
         }
 
         const next = ds.initialLayers.map((l) =>
@@ -915,26 +933,148 @@ export const InteractiveCanvasStage: React.FC<InteractiveCanvasStageProps> = ({
           />
         )}
 
-        {/* Magnetic Snap Guides */}
-        {snapGuides.map((g, idx) =>
-          g.axis === 'x' ? (
-            <div
-              key={`gx-${idx}`}
-              className={`absolute top-0 bottom-0 w-px pointer-events-none z-50 ${
-                g.kind === 'center' ? 'bg-rose-500' : 'bg-blue-500'
-              }`}
-              style={{ left: `${g.position}%` }}
-            />
+        {/* Smart Magnetic Alignment & Spacing Guides */}
+        {snapGuides.map((g, idx) => {
+          const isCenter = g.kind === 'center';
+          const isSpacing = g.kind === 'spacing';
+          const isMargin = g.kind === 'margin';
+          const lineColorClass = isCenter
+            ? 'bg-rose-500 border-rose-500'
+            : isSpacing
+            ? 'bg-emerald-400 border-emerald-400'
+            : isMargin
+            ? 'bg-amber-400 border-amber-400'
+            : 'bg-cyan-400 border-cyan-400';
+          const pillBgClass = isCenter
+            ? 'bg-rose-600 text-white'
+            : isSpacing
+            ? 'bg-emerald-600 text-white'
+            : isMargin
+            ? 'bg-amber-600 text-white'
+            : 'bg-cyan-600 text-white';
+
+          if (isSpacing && g.spanStart !== undefined && g.spanEnd !== undefined) {
+            const start = Math.min(g.spanStart, g.spanEnd);
+            const len = Math.max(0.5, Math.abs(g.spanEnd - g.spanStart));
+            return g.axis === 'y' ? (
+              <div
+                key={`gsp-${idx}`}
+                data-testid="snap-guide-spacing"
+                className="absolute pointer-events-none z-50 flex items-center"
+                style={{
+                  top: `${g.position}%`,
+                  left: `${start}%`,
+                  width: `${len}%`,
+                  height: '1px',
+                  transform: 'translateY(-0.5px)',
+                }}
+              >
+                <div className="w-full h-[1.5px] bg-emerald-400 relative">
+                  <span className="absolute -top-1 left-0 w-0.5 h-2.5 bg-emerald-400" />
+                  <span className="absolute -top-1 right-0 w-0.5 h-2.5 bg-emerald-400" />
+                  {g.label && (
+                    <span className="absolute left-1/2 -top-4 -translate-x-1/2 px-1 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-mono leading-tight whitespace-nowrap shadow">
+                      {g.label}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div
+                key={`gsp-${idx}`}
+                data-testid="snap-guide-spacing"
+                className="absolute pointer-events-none z-50 flex justify-center"
+                style={{
+                  left: `${g.position}%`,
+                  top: `${start}%`,
+                  height: `${len}%`,
+                  width: '1px',
+                  transform: 'translateX(-0.5px)',
+                }}
+              >
+                <div className="h-full w-[1.5px] bg-emerald-400 relative">
+                  <span className="absolute left-1/2 -translate-x-1/2 top-0 w-2.5 h-0.5 bg-emerald-400" />
+                  <span className="absolute left-1/2 -translate-x-1/2 bottom-0 w-2.5 h-0.5 bg-emerald-400" />
+                  {g.label && (
+                    <span className="absolute top-1/2 left-1.5 -translate-y-1/2 px-1 py-0.2 rounded bg-emerald-600 text-white text-[9px] font-mono leading-tight whitespace-nowrap shadow">
+                      {g.label}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          }
+
+          const hasSpan = g.spanStart !== undefined && g.spanEnd !== undefined;
+          const segStart = hasSpan ? Math.max(0, Math.min(g.spanStart!, g.spanEnd!)) : 0;
+          const segEnd = hasSpan ? Math.min(100, Math.max(g.spanStart!, g.spanEnd!)) : 100;
+
+          return g.axis === 'x' ? (
+            <React.Fragment key={`gx-${idx}`}>
+              <div
+                data-testid={`snap-guide-x-${g.kind}`}
+                className={`absolute top-0 bottom-0 w-px pointer-events-none z-50 opacity-45 border-l border-dashed ${lineColorClass}`}
+                style={{ left: `${g.position}%`, backgroundColor: 'transparent' }}
+              />
+              {hasSpan && (
+                <div
+                  className={`absolute w-[1.5px] pointer-events-none z-50 ${lineColorClass}`}
+                  style={{
+                    left: `${g.position}%`,
+                    top: `${segStart}%`,
+                    height: `${Math.max(1, segEnd - segStart)}%`,
+                  }}
+                >
+                  <span className={`absolute -top-1 -left-[2.5px] w-1.5 h-1.5 rounded-full ${lineColorClass}`} />
+                  <span className={`absolute -bottom-1 -left-[2.5px] w-1.5 h-1.5 rounded-full ${lineColorClass}`} />
+                </div>
+              )}
+              {g.label && (
+                <span
+                  className={`absolute z-50 pointer-events-none px-1.5 py-0.5 rounded text-[9px] font-medium whitespace-nowrap shadow ${pillBgClass}`}
+                  style={{
+                    left: `${Math.min(82, Math.max(2, g.position + 0.8))}%`,
+                    top: `${Math.min(90, Math.max(2, segStart + 1.5))}%`,
+                  }}
+                >
+                  {g.label}
+                </span>
+              )}
+            </React.Fragment>
           ) : (
-            <div
-              key={`gy-${idx}`}
-              className={`absolute left-0 right-0 h-px pointer-events-none z-50 ${
-                g.kind === 'center' ? 'bg-rose-500' : 'bg-blue-500'
-              }`}
-              style={{ top: `${g.position}%` }}
-            />
-          )
-        )}
+            <React.Fragment key={`gy-${idx}`}>
+              <div
+                data-testid={`snap-guide-y-${g.kind}`}
+                className={`absolute left-0 right-0 h-px pointer-events-none z-50 opacity-45 border-t border-dashed ${lineColorClass}`}
+                style={{ top: `${g.position}%`, backgroundColor: 'transparent' }}
+              />
+              {hasSpan && (
+                <div
+                  className={`absolute h-[1.5px] pointer-events-none z-50 ${lineColorClass}`}
+                  style={{
+                    top: `${g.position}%`,
+                    left: `${segStart}%`,
+                    width: `${Math.max(1, segEnd - segStart)}%`,
+                  }}
+                >
+                  <span className={`absolute -left-1 -top-[2.5px] w-1.5 h-1.5 rounded-full ${lineColorClass}`} />
+                  <span className={`absolute -right-1 -top-[2.5px] w-1.5 h-1.5 rounded-full ${lineColorClass}`} />
+                </div>
+              )}
+              {g.label && (
+                <span
+                  className={`absolute z-50 pointer-events-none px-1.5 py-0.5 rounded text-[9px] font-medium whitespace-nowrap shadow ${pillBgClass}`}
+                  style={{
+                    top: `${Math.min(92, Math.max(2, g.position + 0.8))}%`,
+                    left: `${Math.min(76, Math.max(2, segStart + 1.5))}%`,
+                  }}
+                >
+                  {g.label}
+                </span>
+              )}
+            </React.Fragment>
+          );
+        })}
 
         {/* Print Safety Guides (Bleed, Safe Area, Crop Marks) */}
         {state.showBleed && (

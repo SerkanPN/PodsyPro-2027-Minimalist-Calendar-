@@ -161,6 +161,37 @@ export const TwelveMonthOverview: React.FC<TwelveMonthOverviewProps> = ({
   onSelectMonth,
   onOpenMonthInEditor,
 }) => {
+  const isYearly = state.calendarMode === 'yearly';
+
+  if (isYearly) {
+    return (
+      <div className="flex-1 h-full overflow-y-auto bg-neutral-100 dark:bg-neutral-950 p-6">
+        <div className="max-w-3xl mx-auto">
+          <div className="no-print flex items-center justify-between mb-4">
+            <div>
+              <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-100">
+                {state.year} — Single-Page 12-Month Calendar Poster
+              </h2>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                All 12 months on one poster sheet (no planner boxes). Double-click to open in editor.
+              </p>
+            </div>
+          </div>
+
+          <div className="max-w-lg mx-auto">
+            <MiniSheetCard
+              state={state}
+              monthIndex={state.selectedMonth}
+              isSelected={true}
+              onSelect={() => onSelectMonth(state.selectedMonth)}
+              onEdit={() => onOpenMonthInEditor(state.selectedMonth)}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex-1 h-full overflow-y-auto bg-neutral-100 dark:bg-neutral-950 p-6">
       <div className="max-w-7xl mx-auto">

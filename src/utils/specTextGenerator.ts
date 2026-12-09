@@ -84,8 +84,15 @@ export function generateCalendarSpecText(
   const customDaysCount = state.customSpecialDays?.length ?? 0;
 
   const currentLayers = state.months[state.selectedMonth].layers;
-  const monthTitleLayer = currentLayers.find((l) => l.kind === 'monthTitle');
-  const primaryFont = monthTitleLayer?.fontFamily || 'Dela Gothic One';
+  const isYearly = state.calendarMode === 'yearly';
+  const monthTitleLayer = currentLayers.find(
+    (l) => l.kind === (isYearly ? 'yearLabel' : 'monthTitle')
+  );
+  const yearlyGridLayer = currentLayers.find((l) => l.kind === 'yearlyGrid');
+  const primaryFont =
+    monthTitleLayer?.fontFamily ||
+    yearlyGridLayer?.yearlyMonthTitleFontFamily ||
+    'Dela Gothic One';
 
   // Unique hex colors across all 12 months of the active design
   const hexSet = new Set<string>();
@@ -117,7 +124,7 @@ export function generateCalendarSpecText(
     'printable calendar',
     'wall calendar',
     'minimalist calendar',
-    'monthly planner',
+    isYearly ? 'year at a glance' : 'monthly planner',
     'digital download',
     `${activePalette.name.toLowerCase()}`,
     'large print calendar',
@@ -125,20 +132,24 @@ export function generateCalendarSpecText(
     'office wall art',
     'modern calendar',
     'instant download',
-    'yearly wall planner',
+    isYearly ? 'one page 12 month' : 'yearly wall planner',
   ]
     .slice(0, 13)
     .join(', ');
 
   const etsySection: string[] = [
     'TITLE:',
-    `${state.year} Printable Wall Calendar | ${activePalette.name} | Minimalist Monthly Planner | Instant Download`,
+    isYearly
+      ? `${state.year} Year at a Glance Wall Calendar | ${activePalette.name} | Single Page All 12 Months Minimalist Poster | Instant Download`
+      : `${state.year} Printable Wall Calendar | ${activePalette.name} | Minimalist Monthly Planner | Instant Download`,
     '',
     'TAGS (13):',
     tags,
     '',
     '✦ WHAT YOU GET ✦',
-    `• 12 monthly pages for ${state.year}`,
+    isYearly
+      ? `• 1 single-page year-at-a-glance poster with all 12 months of ${state.year} (compact date matrix — no planner boxes)`
+      : `• 12 monthly pages for ${state.year}`,
     `• ${CALENDAR_LANGUAGES.length} languages: ${languageList}`,
     `• ${ASPECT_RATIO_PRESETS.length} print sizes: ${state.aspectRatio.label} (${dims300.widthIn}"×${dims300.heightIn}"), ${sizeLabels}`,
     `• File formats: ${settings.fileFormats} at ${settings.dpi} DPI`,
@@ -149,7 +160,7 @@ export function generateCalendarSpecText(
     '✦ DESIGN DETAILS ✦',
     `Theme: ${activePalette.name} (${activePalette.category}) / Font: ${primaryFont} / Palette: ${paletteHexList}`,
     '',
-    '✦ MONTH BY MONTH ✦',
+    isYearly ? '✦ CALENDAR THEME PALETTE ✦' : '✦ MONTH BY MONTH ✦',
     ...monthByMonthEtsyLines,
     '',
     '✦ HOW IT WORKS ✦',
@@ -177,6 +188,7 @@ export function generateCalendarSpecText(
     `TECHNICAL CONFIGURATION & LAYER SPECIFICATION — PODSYPRO ${state.year}`,
     '================================================================================',
     `Project Name: PodsyPro ${state.year} Calendar Minimal`,
+    `Calendar Edition: ${isYearly ? 'Single-Page 12-Month Calendar Poster (No Planner Cells)' : 'Monthly Wall Planner (12 Pages)'}`,
     `Shop / Studio: ${settings.shopName}`,
     `Permanent Print Footer: musicposter.shop`,
     `Generated Date: ${new Date().toISOString().split('T')[0]}`,

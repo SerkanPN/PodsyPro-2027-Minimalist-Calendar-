@@ -13,6 +13,7 @@ import {
   getWeekdayLabels,
 } from '../utils/calendarMath';
 import { ensureFontLoaded, getFontCssStack } from '../utils/fonts';
+import { resolveYearlyGridColumns } from '../utils/layoutEngine';
 import { getStickerById, stickerToDataUri } from '../utils/stickers';
 
 interface CanvasLayerViewProps {
@@ -57,7 +58,10 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
     if (layer.fontFamily) {
       ensureFontLoaded(layer.fontFamily);
     }
-  }, [layer.fontFamily]);
+    if (layer.yearlyMonthTitleFontFamily) {
+      ensureFontLoaded(layer.yearlyMonthTitleFontFamily);
+    }
+  }, [layer.fontFamily, layer.yearlyMonthTitleFontFamily]);
 
   const monthTitleText = (() => {
     const raw =
@@ -158,11 +162,12 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
         : raw;
     const fontSize = Math.max(
       7,
-      Math.min(lh * 0.86, lw * 0.28) * (layer.fontSizeScale || 1)
+      Math.min(lh * 0.84, (lw * 0.92) / Math.max(2.2, text.length * 0.85)) *
+        (layer.fontSizeScale || 1)
     );
     return (
       <div
-        className="w-full h-full flex items-center select-none overflow-hidden"
+        className="w-full h-full flex items-center select-none overflow-visible"
         style={{
           justifyContent:
             layer.textAlign === 'center'
@@ -475,6 +480,172 @@ export const CanvasLayerView: React.FC<CanvasLayerViewProps> = ({
                   )}
                 </div>
               )}
+            </div>
+          );
+        })}
+      </div>
+    );
+  }
+
+  if (layer.kind === 'yearlyGrid') {
+    const cols = resolveYearlyGridColumns(canvasW, canvasH, layer.yearlyColumns);
+    const rows = Math.ceil(12 / cols);
+    const holidays = getHolidaysForYear(state.year, state.holidayPreset);
+    const wkFormat = state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat;
+    const wkLabels = getWeekdayLabels(state.language, state.weekStart, wkFormat);
+    const monthTheme = state.months[monthIndex]?.theme;
+    const headerTitleColor =
+      layer.colorRole === 'custom'
+        ? layer.color
+        : layer.yearlyMonthTitleColor || monthTheme?.title || layer.color;
+    const accentColor = layer.weekendTintColor || monthTheme?.accent || layer.color;
+    const headerStyle = layer.yearlyHeaderStyle ?? 'rule';
+    const showDots = layer.yearlyShowSpecialDots !== false;
+    const titleFontStack = layer.yearlyMonthTitleFontFamily
+      ? getFontCssStack(layer.yearlyMonthTitleFontFamily)
+      : fontStack;
+    const titleFontWeight = layer.yearlyMonthTitleFontWeight ?? 700;
+
+    const gapX = lw * (cols >= 6 ? 0.022 : 0.034);
+    const gapY = lh * (rows <= 2 ? 0.05 : 0.036);
+    const cardW = Math.max(20, (lw - gapX * (cols - 1)) / cols);
+    const cardH = Math.max(20, (lh - gapY * (rows - 1)) / rows);
+    const headerH = cardH * 0.19;
+    const bodyH = cardH - headerH;
+    const dayColW = cardW / 7;
+    const dayRowH = bodyH / 7; // 1 weekday row + 6 date rows for uniform baselines
+    const dayScale = (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1);
+    const titleSize = Math.max(6, Math.min(headerH * 0.66, cardW * 0.13) * (layer.fontSizeScale || 1));
+    const wkChars = Math.max(1, ...wkLabels.map((w) => w.length));
+    const wkSize = Math.max(
+      4.5,
+      Math.min(dayRowH * 0.5, (dayColW * 0.82) / (wkChars * 0.78)) * dayScale
+    );
+    const daySize = Math.max(
+      5,
+      Math.min(dayColW * 0.46, dayRowH * 0.54) * dayScale
+    );
+
+    const transformText = (txt: string) =>
+      layer.textTransform === 'uppercase'
+        ? txt.toUpperCase()
+        : layer.textTransform === 'lowercase'
+        ? txt.toLowerCase()
+        : txt;
+
+    return (
+      <div
+        data-testid="yearly-grid-layer"
+        className="w-full h-full grid select-none"
+        style={{
+          gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${rows}, minmax(0, 1fr))`,
+          columnGap: `${gapX}px`,
+          rowGap: `${gapY}px`,
+          fontFamily: fontStack,
+          color: layer.color,
+        }}
+      >
+        {Array.from({ length: 12 }, (_, m) => {
+          const days = getDaysInMonth(state.year, m);
+          const offset = getFirstColumnOffset(state.year, m, state.weekStart);
+          const mLabel = transformText(MONTH_NAMES[state.language][state.titleFormat][m]);
+
+          return (
+            <div
+              key={m}
+              className="flex flex-col min-w-0 min-h-0"
+              dir={isRtl ? 'rtl' : 'ltr'}
+            >
+              {/* Compact Month Header */}
+              <div
+                className="shrink-0 flex items-end justify-between pb-[2px]"
+                style={{
+                  height: `${headerH}px`,
+                  borderBottom:
+                    headerStyle === 'underline'
+                      ? `${Math.max(1.5, shortest * 0.0022)}px solid ${accentColor}`
+                      : headerStyle === 'rule'
+                      ? `${Math.max(0.75, shortest * 0.001)}px solid ${layer.color}45`
+                      : 'none',
+                }}
+              >
+                <span
+                  className="truncate leading-none"
+                  style={{
+                    color: headerTitleColor,
+                    fontFamily: titleFontStack,
+                    fontWeight: titleFontWeight,
+                    fontSize: `${titleSize}px`,
+                    letterSpacing: `${layer.letterSpacing || 0.02}em`,
+                  }}
+                >
+                  {mLabel}
+                </span>
+              </div>
+
+              {/* Compact 7x7 Date Grid (No Planner Boxes) */}
+              <div
+                className="flex-1 grid grid-cols-7 items-center text-center"
+                style={{ gridTemplateRows: 'repeat(7, minmax(0, 1fr))' }}
+              >
+                {wkLabels.map((wk, wIdx) => (
+                  <span
+                    key={`wk-${wIdx}`}
+                    className="font-bold opacity-65 overflow-hidden whitespace-nowrap leading-none"
+                    style={{ fontSize: `${wkSize}px` }}
+                  >
+                    {transformText(wk)}
+                  </span>
+                ))}
+
+                {Array.from({ length: 42 }, (_, cellIdx) => {
+                  const col = cellIdx % 7;
+                  const d = cellIdx - offset + 1;
+                  if (d < 1 || d > days) {
+                    return <span key={`e-${cellIdx}`} />;
+                  }
+                  const jsDay = (state.weekStart + col) % 7;
+                  const isWeekend = jsDay === 0 || jsDay === 6;
+                  const customDay = state.customSpecialDays?.find(
+                    (sd) => sd.month === m && sd.day === d
+                  );
+                  const noteKey = `${state.year}-${m}-${d}`;
+                  const hasHolidayOrNote = Boolean(
+                    state.dayNotes[noteKey] || holidays[`${m}-${d}`] || customDay
+                  );
+                  const dotColor = customDay?.color || accentColor;
+
+                  return (
+                    <span
+                      key={`d-${cellIdx}`}
+                      className="relative flex flex-col items-center justify-center w-full h-full tabular-nums leading-none"
+                      style={{
+                        fontSize: `${daySize}px`,
+                        fontWeight: isWeekend || hasHolidayOrNote ? 700 : layer.fontWeight || 500,
+                      }}
+                    >
+                      {layer.weekendTint && isWeekend && (
+                        <span
+                          className="absolute inset-[1px] rounded-xs pointer-events-none"
+                          style={{ backgroundColor: accentColor, opacity: 0.14 }}
+                        />
+                      )}
+                      <span className="relative z-10">{d}</span>
+                      {showDots && hasHolidayOrNote && (
+                        <span
+                          className="absolute bottom-0 left-1/2 -translate-x-1/2 z-10 rounded-full"
+                          style={{
+                            width: `${Math.max(2, daySize * 0.24)}px`,
+                            height: `${Math.max(2, daySize * 0.24)}px`,
+                            backgroundColor: dotColor,
+                          }}
+                        />
+                      )}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           );
         })}

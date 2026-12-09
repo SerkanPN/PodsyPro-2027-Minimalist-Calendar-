@@ -20,7 +20,7 @@ import {
 } from './calendarMath';
 import { computePrintDimensions } from './dimensions';
 import { buildGoogleFontsUrl, ensureFontLoaded, getFontCssStack, STUDIO_FONTS } from './fonts';
-import { BRAND_FOOTER_TEXT } from './layoutEngine';
+import { BRAND_FOOTER_TEXT, resolveYearlyGridColumns } from './layoutEngine';
 import { encodeStripedPng } from './pngEncoder';
 import { getStickerById, stickerToDataUri } from './stickers';
 
@@ -140,6 +140,7 @@ async function preloadMonthFontsAndImages(monthData: MonthData): Promise<Map<str
   for (const layer of monthData.layers) {
     if (!layer.visible) continue;
     if (layer.fontFamily) fontFamilies.add(layer.fontFamily);
+    if (layer.yearlyMonthTitleFontFamily) fontFamilies.add(layer.yearlyMonthTitleFontFamily);
     if (layer.imageUrl) imageUrls.add(layer.imageUrl);
     if (layer.kind === 'sticker') {
       imageUrls.add(stickerToDataUri(layer.stickerId, layer.color));
@@ -528,6 +529,134 @@ function drawCalendarTile(
             ctx.fillText(lines[li], cx + pad, lyLine);
           }
           ctx.restore();
+        }
+      }
+    } else if (layer.kind === 'yearlyGrid') {
+      const cols = resolveYearlyGridColumns(W, H, layer.yearlyColumns);
+      const rows = Math.ceil(12 / cols);
+      const wkFormat = state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat;
+      const wkLabels = getWeekdayLabels(state.language, state.weekStart, wkFormat);
+      const headerTitleColor =
+        layer.colorRole === 'custom'
+          ? layer.color
+          : layer.yearlyMonthTitleColor || monthData.theme.title || layer.color;
+      const accentColor = layer.weekendTintColor || monthData.theme.accent || layer.color;
+      const headerStyle = layer.yearlyHeaderStyle ?? 'rule';
+      const showDots = layer.yearlyShowSpecialDots !== false;
+      const titleFontStack = layer.yearlyMonthTitleFontFamily
+        ? getFontCssStack(layer.yearlyMonthTitleFontFamily)
+        : fontStack;
+      const titleFontWeight = layer.yearlyMonthTitleFontWeight ?? 700;
+
+      const gapX = lw * (cols >= 6 ? 0.022 : 0.034);
+      const gapY = lh * (rows <= 2 ? 0.05 : 0.036);
+      const cardW = (lw - gapX * (cols - 1)) / cols;
+      const cardH = (lh - gapY * (rows - 1)) / rows;
+      const headerH = cardH * 0.19;
+      const bodyH = cardH - headerH;
+      const dayColW = cardW / 7;
+      const dayRowH = bodyH / 7;
+      const dayScale = (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1);
+      const titleSize = Math.min(headerH * 0.66, cardW * 0.13) * (layer.fontSizeScale || 1);
+      const wkChars = Math.max(1, ...wkLabels.map((w) => w.length));
+      const wkSize = Math.min(dayRowH * 0.56, (dayColW * 0.85) / (wkChars * 0.58)) * dayScale;
+      const daySize = Math.min(dayColW * 0.48, dayRowH * 0.62) * dayScale;
+
+      for (let m = 0; m < 12; m++) {
+        const mc = m % cols;
+        const mr = Math.floor(m / cols);
+        const mx = lx + mc * (cardW + gapX);
+        const my = ly + mr * (cardH + gapY);
+
+        const mTitle = applyTextTransform(
+          MONTH_NAMES[state.language][state.titleFormat][m],
+          layer.textTransform
+        );
+        ctx.fillStyle = headerTitleColor;
+        ctx.font = `${titleFontWeight} ${titleSize}px ${titleFontStack}`;
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'bottom';
+        ctx.fillText(mTitle, mx, my + headerH - Math.max(2, shortest * 0.002), cardW);
+
+        if (headerStyle === 'underline') {
+          ctx.fillStyle = accentColor;
+          ctx.fillRect(
+            mx,
+            my + headerH - Math.max(2, shortest * 0.0022),
+            cardW,
+            Math.max(2, shortest * 0.0022)
+          );
+        } else if (headerStyle === 'rule') {
+          ctx.save();
+          ctx.globalAlpha *= 0.28;
+          ctx.fillStyle = layer.color;
+          ctx.fillRect(
+            mx,
+            my + headerH - Math.max(1, shortest * 0.001),
+            cardW,
+            Math.max(1, shortest * 0.001)
+          );
+          ctx.restore();
+        }
+
+        const bodyTop = my + headerH;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.save();
+        ctx.globalAlpha *= 0.68;
+        ctx.fillStyle = layer.color;
+        ctx.font = `700 ${wkSize}px ${fontStack}`;
+        for (let c = 0; c < 7; c++) {
+          const wk = applyTextTransform(wkLabels[c], layer.textTransform);
+          ctx.fillText(wk, mx + dayColW * (c + 0.5), bodyTop + dayRowH * 0.5, dayColW * 0.92);
+        }
+        ctx.restore();
+
+        const days = getDaysInMonth(state.year, m);
+        const offset = getFirstColumnOffset(state.year, m, state.weekStart);
+
+        for (let d = 1; d <= days; d++) {
+          const cellIdx = offset + d - 1;
+          const r = Math.floor(cellIdx / 7) + 1;
+          const c = cellIdx % 7;
+          const cellX = mx + c * dayColW;
+          const cellY = bodyTop + r * dayRowH;
+          const jsDay = (state.weekStart + c) % 7;
+          const isWeekend = jsDay === 0 || jsDay === 6;
+
+          const customDay = state.customSpecialDays?.find(
+            (sd) => sd.month === m && sd.day === d
+          );
+          const noteKey = `${state.year}-${m}-${d}`;
+          const hasSpecial = Boolean(
+            state.dayNotes[noteKey] || holidays[`${m}-${d}`] || customDay
+          );
+
+          if (layer.weekendTint && isWeekend) {
+            ctx.save();
+            ctx.globalAlpha *= 0.14;
+            ctx.fillStyle = accentColor;
+            ctx.fillRect(cellX + 1, cellY + 1, dayColW - 2, dayRowH - 2);
+            ctx.restore();
+          }
+
+          ctx.fillStyle = layer.color;
+          ctx.font = `${isWeekend || hasSpecial ? 700 : layer.fontWeight || 500} ${daySize}px ${fontStack}`;
+          ctx.fillText(
+            String(d),
+            cellX + dayColW * 0.5,
+            cellY + dayRowH * (showDots && hasSpecial ? 0.44 : 0.5)
+          );
+
+          if (showDots && hasSpecial) {
+            const dotR = Math.max(1.8, daySize * 0.12);
+            ctx.save();
+            ctx.fillStyle = customDay?.color || accentColor;
+            ctx.beginPath();
+            ctx.arc(cellX + dayColW * 0.5, cellY + dayRowH * 0.78, dotR, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+          }
         }
       }
     } else if (layer.kind === 'text') {
@@ -1152,6 +1281,148 @@ export async function generateMonthSvg(
               )}" font-weight="600" fill="${escapeXml(noteColor)}">${escapeXml(
                 lines[li]
               )}</text>`
+            );
+          }
+        }
+      }
+    } else if (layer.kind === 'yearlyGrid') {
+      const cols = resolveYearlyGridColumns(W, H, layer.yearlyColumns);
+      const rows = Math.ceil(12 / cols);
+      const wkFormat = state.weekdayFormat === 'full' ? 'short' : state.weekdayFormat;
+      const wkLabels = getWeekdayLabels(state.language, state.weekStart, wkFormat);
+      const headerTitleColor =
+        layer.colorRole === 'custom'
+          ? layer.color
+          : layer.yearlyMonthTitleColor || monthData.theme.title || layer.color;
+      const accentColor = layer.weekendTintColor || monthData.theme.accent || layer.color;
+      const headerStyle = layer.yearlyHeaderStyle ?? 'rule';
+      const showDots = layer.yearlyShowSpecialDots !== false;
+      const titleFontStack = layer.yearlyMonthTitleFontFamily
+        ? getFontCssStack(layer.yearlyMonthTitleFontFamily)
+        : fontStack;
+      const titleFontWeight = layer.yearlyMonthTitleFontWeight ?? 700;
+
+      const gapX = lw * (cols >= 6 ? 0.022 : 0.034);
+      const gapY = lh * (rows <= 2 ? 0.05 : 0.036);
+      const cardW = (lw - gapX * (cols - 1)) / cols;
+      const cardH = (lh - gapY * (rows - 1)) / rows;
+      const headerH = cardH * 0.19;
+      const bodyH = cardH - headerH;
+      const dayColW = cardW / 7;
+      const dayRowH = bodyH / 7;
+      const dayScale = (layer.dayNumberSize ?? 1) * (layer.fontSizeScale || 1);
+      const titleSize = Math.min(headerH * 0.66, cardW * 0.13) * (layer.fontSizeScale || 1);
+      const wkChars = Math.max(1, ...wkLabels.map((w) => w.length));
+      const wkSize = Math.min(dayRowH * 0.56, (dayColW * 0.85) / (wkChars * 0.58)) * dayScale;
+      const daySize = Math.min(dayColW * 0.48, dayRowH * 0.62) * dayScale;
+
+      for (let m = 0; m < 12; m++) {
+        const mc = m % cols;
+        const mr = Math.floor(m / cols);
+        const mx = lx + mc * (cardW + gapX);
+        const my = ly + mr * (cardH + gapY);
+
+        const mTitle = applyTextTransform(
+          MONTH_NAMES[state.language][state.titleFormat][m],
+          layer.textTransform
+        );
+        inner.push(
+          `<text x="${mx.toFixed(1)}" y="${(my + headerH - titleSize * 0.2).toFixed(
+            1
+          )}" font-family="${escapeXml(titleFontStack)}" font-size="${titleSize.toFixed(
+            1
+          )}" font-weight="${titleFontWeight}" fill="${escapeXml(headerTitleColor)}">${escapeXml(
+            mTitle
+          )}</text>`
+        );
+
+        if (headerStyle === 'underline') {
+          const barH = Math.max(2, shortest * 0.0022);
+          inner.push(
+            `<rect x="${mx.toFixed(1)}" y="${(my + headerH - barH).toFixed(
+              1
+            )}" width="${cardW.toFixed(1)}" height="${barH.toFixed(1)}" fill="${escapeXml(
+              accentColor
+            )}" />`
+          );
+        } else if (headerStyle === 'rule') {
+          const barH = Math.max(1, shortest * 0.001);
+          inner.push(
+            `<rect x="${mx.toFixed(1)}" y="${(my + headerH - barH).toFixed(
+              1
+            )}" width="${cardW.toFixed(1)}" height="${barH.toFixed(1)}" fill="${escapeXml(
+              layer.color
+            )}" opacity="0.28" />`
+          );
+        }
+
+        const bodyTop = my + headerH;
+        for (let c = 0; c < 7; c++) {
+          const wk = applyTextTransform(wkLabels[c], layer.textTransform);
+          inner.push(
+            `<text x="${(mx + dayColW * (c + 0.5)).toFixed(1)}" y="${(
+              bodyTop +
+              dayRowH * 0.5 +
+              wkSize * 0.34
+            ).toFixed(1)}" font-family="${escapeXml(fontStack)}" font-size="${wkSize.toFixed(
+              1
+            )}" font-weight="700" opacity="0.68" fill="${escapeXml(
+              layer.color
+            )}" text-anchor="middle">${escapeXml(wk)}</text>`
+          );
+        }
+
+        const days = getDaysInMonth(state.year, m);
+        const offset = getFirstColumnOffset(state.year, m, state.weekStart);
+
+        for (let d = 1; d <= days; d++) {
+          const cellIdx = offset + d - 1;
+          const r = Math.floor(cellIdx / 7) + 1;
+          const c = cellIdx % 7;
+          const cellX = mx + c * dayColW;
+          const cellY = bodyTop + r * dayRowH;
+          const jsDay = (state.weekStart + c) % 7;
+          const isWeekend = jsDay === 0 || jsDay === 6;
+          const customDay = state.customSpecialDays?.find(
+            (sd) => sd.month === m && sd.day === d
+          );
+          const noteKey = `${state.year}-${m}-${d}`;
+          const hasSpecial = Boolean(
+            state.dayNotes[noteKey] || holidays[`${m}-${d}`] || customDay
+          );
+
+          if (layer.weekendTint && isWeekend) {
+            inner.push(
+              `<rect x="${(cellX + 1).toFixed(1)}" y="${(cellY + 1).toFixed(
+                1
+              )}" width="${Math.max(1, dayColW - 2).toFixed(1)}" height="${Math.max(
+                1,
+                dayRowH - 2
+              ).toFixed(1)}" fill="${escapeXml(accentColor)}" opacity="0.14" />`
+            );
+          }
+
+          inner.push(
+            `<text x="${(cellX + dayColW * 0.5).toFixed(1)}" y="${(
+              cellY +
+              dayRowH * (showDots && hasSpecial ? 0.44 : 0.5) +
+              daySize * 0.34
+            ).toFixed(1)}" font-family="${escapeXml(fontStack)}" font-size="${daySize.toFixed(
+              1
+            )}" font-weight="${isWeekend || hasSpecial ? 700 : layer.fontWeight || 500}" fill="${escapeXml(
+              layer.color
+            )}" text-anchor="middle">${d}</text>`
+          );
+
+          if (showDots && hasSpecial) {
+            const dotR = Math.max(1.8, daySize * 0.12);
+            inner.push(
+              `<circle cx="${(cellX + dayColW * 0.5).toFixed(1)}" cy="${(
+                cellY +
+                dayRowH * 0.78
+              ).toFixed(1)}" r="${dotR.toFixed(1)}" fill="${escapeXml(
+                customDay?.color || accentColor
+              )}" />`
             );
           }
         }
