@@ -629,7 +629,7 @@ export const ExportModal: React.FC<ExportModalProps> = ({
                         />
                         <div className="text-xs">
                           <span className="font-medium text-neutral-100">
-                            Include Mockups ({includedMockupCount}/20 in single ZIP, 2000×2500 px)
+                            Include Mockups ({includedMockupCount}/{MOCKUP_DEFINITIONS.length} in single ZIP, 2000×2500 px)
                           </span>
                           <span className="block text-[11px] text-neutral-400">
                             Hero + unframed/framed rooms + macro close-ups + 12-month spreads + dynamic infographics.

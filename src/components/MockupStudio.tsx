@@ -508,10 +508,10 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
               <h1 className="text-sm lg:text-base font-bold text-white tracking-tight">
-                20 High-Resolution Mockups (2000×2500 px)
+                {MOCKUP_DEFINITIONS.length} High-Resolution Mockups (2000×2500 px)
               </h1>
               <span className="px-2 py-0.5 rounded-md bg-blue-500/15 border border-blue-500/30 text-blue-400 text-[11px] font-semibold">
-                {includedCount}/20 in ZIP
+                {includedCount}/{MOCKUP_DEFINITIONS.length} in ZIP
               </span>
               {isUpdatingThumbs && (
                 <span className="text-[11px] text-amber-400 font-medium animate-pulse">
@@ -580,8 +580,8 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
             <span>
               {exportingZip
                 ? `Exporting (${zipProgress}%)...`
-                : includedCount === 20
-                ? 'Download All 20 Mockups (ZIP)'
+                : includedCount === MOCKUP_DEFINITIONS.length
+                ? `Download All ${MOCKUP_DEFINITIONS.length} Mockups (ZIP)`
                 : `Download Selected (${includedCount}) ZIP`}
             </span>
           </button>
@@ -600,7 +600,7 @@ export const MockupStudio: React.FC<MockupStudioProps> = ({
           }`}
         >
           <ImageIcon className="w-3.5 h-3.5" />
-          <span>Mockups (20)</span>
+          <span>Mockups ({MOCKUP_DEFINITIONS.length})</span>
         </button>
         <button
           type="button"

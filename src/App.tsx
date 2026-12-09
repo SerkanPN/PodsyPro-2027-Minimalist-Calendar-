@@ -1188,7 +1188,7 @@ export default function App() {
             <span className="sm:hidden">Mockups</span>
             <span className="hidden sm:inline">Mockup Studio</span>
             <span className="hidden md:inline text-[10px] px-1.5 py-0.5 rounded-full bg-blue-950/80 border border-blue-700/60 text-blue-300 font-mono">
-              20 Ready
+              {MOCKUP_DEFINITIONS.length} Ready
             </span>
           </button>
 

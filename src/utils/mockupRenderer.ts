@@ -17,7 +17,12 @@ import {
   getWeekdayLabels,
 } from './calendarMath';
 import { computePrintDimensions } from './dimensions';
-import { ensureFontLoaded, getFontCssStack } from './fonts';
+import {
+  STUDIO_FONTS,
+  ensureFontLoaded,
+  getFontCssStack,
+  preloadAllStudioFonts,
+} from './fonts';
 import { BRAND_FOOTER_TEXT, resolveYearlyGridColumns } from './layoutEngine';
 import { COLOR_PALETTES } from './palettes';
 import { DEFAULT_LISTING_SETTINGS } from './specTextGenerator';
@@ -92,6 +97,53 @@ export async function preloadStateImages(state: StudioState): Promise<Map<string
     })
   );
   return map;
+}
+
+let allFontsReadyPromise: Promise<void> | null = null;
+async function ensureAllStudioFontsLoaded(): Promise<void> {
+  if (typeof document === 'undefined') return;
+  if (!allFontsReadyPromise) {
+    allFontsReadyPromise = (async () => {
+      preloadAllStudioFonts();
+      const links = Array.from(
+        document.querySelectorAll<HTMLLinkElement>('link[href*="fonts.googleapis.com"]')
+      );
+      await Promise.race([
+        Promise.allSettled(
+          links.map(
+            (link) =>
+              new Promise<void>((resolve) => {
+                if (link.sheet) {
+                  resolve();
+                  return;
+                }
+                link.addEventListener('load', () => resolve(), { once: true });
+                link.addEventListener('error', () => resolve(), { once: true });
+              })
+          )
+        ),
+        new Promise<void>((resolve) => setTimeout(resolve, 3500)),
+      ]);
+      const loaders = STUDIO_FONTS.map((f) =>
+        document.fonts
+          .load(`${f.weights[0] || 400} 22px "${f.family}"`)
+          .catch(() => [])
+      );
+      await Promise.race([
+        Promise.allSettled(loaders),
+        new Promise<void>((resolve) => setTimeout(resolve, 5000)),
+      ]);
+      try {
+        await Promise.race([
+          document.fonts.ready,
+          new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+        ]);
+      } catch {
+        // Ignore font readiness rejections offline
+      }
+    })();
+  }
+  await allFontsReadyPromise;
 }
 
 export type MockupCategory =
@@ -255,6 +307,21 @@ export const MOCKUP_DEFINITIONS: MockupDefinition[] = [
     title: '20. Infographic: Complete Calendar Features & Specs',
     category: 'Infographics',
     description: 'Comprehensive specification infographic highlighting 1900–2500 math, vector scaling, stickers, and publisher imprint.',
+    monthIndex: 0,
+  },
+  // 21-22. Customer Reference Catalog Sheets (White Page, Black Typography)
+  {
+    id: 'mockup-21-infographic-fonts',
+    title: '21. Infographic: All 78 Font Options (White Sheet)',
+    category: 'Infographics',
+    description: 'Single clean white poster listing all 78 calendar fonts stacked vertically in black ink for customer selection.',
+    monthIndex: 0,
+  },
+  {
+    id: 'mockup-22-infographic-palettes',
+    title: '22. Infographic: All 16 Color Palettes (White Sheet)',
+    category: 'Infographics',
+    description: 'Single clean white poster listing all 16 curated color palettes stacked vertically in black ink with swatches.',
     monthIndex: 0,
   },
 ];
@@ -1345,7 +1412,7 @@ export async function renderMockupCanvas(
         ctx.strokeRect(W * 0.64 + c * (swW + 12), py + 20, swW, cardH - 64);
       }
     }
-  } else {
+  } else if (def.id === 'mockup-20-infographic-features') {
     // 20. General Features Infographic
     const customCount = state.customSpecialDays?.length ?? 0;
     ctx.fillStyle = '#09090b';
@@ -1414,6 +1481,244 @@ export async function renderMockupCanvas(
       ctx.font = "400 20px 'Plus Jakarta Sans', sans-serif";
       ctx.fillText(features[f].desc, W * 0.18, fy + 82);
     }
+  } else if (def.id === 'mockup-21-infographic-fonts') {
+    // 21. Single-page white sheet listing ALL 78 fonts stacked vertically in black ink
+    await ensureAllStudioFontsLoaded();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle outer sheet margin hairline
+    ctx.strokeStyle = '#e4e4e7';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(44, 40, W - 88, H - 80);
+
+    // Header
+    ctx.fillStyle = '#52525b';
+    ctx.font = "700 20px 'JetBrains Mono', monospace";
+    ctx.textAlign = 'left';
+    ctx.fillText(`FONT OPTIONS · ${STUDIO_FONTS.length} TYPEFACES · ${shopName.toUpperCase()}`, 88, 80);
+
+    ctx.fillStyle = '#000000';
+    ctx.font = "800 44px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText('AVAILABLE CALENDAR FONTS', 88, 126);
+
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = "600 20px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = 'right';
+    ctx.fillText(`Select Font #01 – #${STUDIO_FONTS.length}`, W - 88, 126);
+
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(88, 146);
+    ctx.lineTo(W - 88, 146);
+    ctx.stroke();
+
+    const listStartY = 154;
+    const listEndY = 2436;
+    const rowH = (listEndY - listStartY) / STUDIO_FONTS.length;
+
+    for (let i = 0; i < STUDIO_FONTS.length; i++) {
+      const f = STUDIO_FONTS[i];
+      const ry = listStartY + i * rowH;
+      const midY = ry + rowH * 0.54;
+      const stack = getFontCssStack(f.family);
+
+      if (i % 2 === 1) {
+        ctx.fillStyle = '#f8f8fa';
+        ctx.fillRect(88, ry, W - 176, rowH);
+      }
+
+      // Row divider
+      ctx.strokeStyle = '#e4e4e7';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(88, ry + rowH);
+      ctx.lineTo(W - 88, ry + rowH);
+      ctx.stroke();
+
+      // Index number
+      ctx.fillStyle = '#52525b';
+      ctx.font = "700 16px 'JetBrains Mono', monospace";
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(String(i + 1).padStart(2, '0'), 96, midY);
+
+      // Font Name rendered in its OWN actual font, pure black
+      let nameSize = 21;
+      ctx.font = `${f.weights[0] || 400} ${nameSize}px ${stack}`;
+      const maxNameW = 860;
+      const measuredNameW = ctx.measureText(f.family).width;
+      if (measuredNameW > maxNameW && measuredNameW > 0) {
+        nameSize = Math.max(13, Math.floor((nameSize * maxNameW) / measuredNameW));
+        ctx.font = `${f.weights[0] || 400} ${nameSize}px ${stack}`;
+      }
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'left';
+      ctx.fillText(f.family, 152, midY);
+
+      // Category tag (subtle dark gray)
+      ctx.fillStyle = '#71717a';
+      ctx.font = "600 13px 'JetBrains Mono', monospace";
+      ctx.fillText(f.category.toUpperCase(), 1060, midY);
+
+      // Live calendar preview sample rendered in its OWN actual font, pure black
+      const sampleText = f.sample || 'JAN · JANUARY 2027';
+      let sampleSize = 19;
+      ctx.font = `${f.weights[0] || 400} ${sampleSize}px ${stack}`;
+      const maxSampleW = 590;
+      const measuredSampleW = ctx.measureText(sampleText).width;
+      if (measuredSampleW > maxSampleW && measuredSampleW > 0) {
+        sampleSize = Math.max(12, Math.floor((sampleSize * maxSampleW) / measuredSampleW));
+        ctx.font = `${f.weights[0] || 400} ${sampleSize}px ${stack}`;
+      }
+      ctx.fillStyle = '#000000';
+      ctx.textAlign = 'right';
+      ctx.fillText(sampleText, W - 96, midY);
+    }
+
+    // Bottom footer rule & caption
+    ctx.textBaseline = 'alphabetic';
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(88, 2444);
+    ctx.lineTo(W - 88, 2444);
+    ctx.stroke();
+
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(`All ${STUDIO_FONTS.length} fonts included · Specify your preferred font name or number (#01–#${STUDIO_FONTS.length}).`, 88, 2472);
+
+    ctx.fillStyle = '#000000';
+    ctx.font = "700 17px 'JetBrains Mono', monospace";
+    ctx.textAlign = 'right';
+    ctx.fillText(shopName, W - 88, 2472);
+    ctx.textAlign = 'left';
+  } else if (def.id === 'mockup-22-infographic-palettes') {
+    // 22. Single-page white sheet listing ALL 16 color palettes stacked vertically in black ink
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, W, H);
+
+    // Subtle outer sheet margin hairline
+    ctx.strokeStyle = '#e4e4e7';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(44, 40, W - 88, H - 80);
+
+    // Header
+    ctx.fillStyle = '#52525b';
+    ctx.font = "700 20px 'JetBrains Mono', monospace";
+    ctx.textAlign = 'left';
+    ctx.fillText(`COLOR PALETTES · ${COLOR_PALETTES.length} CURATED SCHEMES · ${shopName.toUpperCase()}`, 88, 84);
+
+    ctx.fillStyle = '#000000';
+    ctx.font = "800 46px 'Plus Jakarta Sans', sans-serif";
+    ctx.fillText('AVAILABLE COLOR PALETTES', 88, 134);
+
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = "600 20px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = 'right';
+    ctx.fillText('BG · Title · Ink · Accent Swatches', W - 88, 134);
+
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(88, 158);
+    ctx.lineTo(W - 88, 158);
+    ctx.stroke();
+
+    const pStartY = 174;
+    const pEndY = 2418;
+    const pRowH = (pEndY - pStartY) / COLOR_PALETTES.length;
+    const swatchRoles = ['BG', 'TITLE', 'INK', 'ACCENT'];
+
+    for (let i = 0; i < COLOR_PALETTES.length; i++) {
+      const pal = COLOR_PALETTES[i];
+      const ry = pStartY + i * pRowH;
+      const sample = pal.months[state.selectedMonth] || pal.months[0];
+      const colors = [sample.bg, sample.title, sample.ink, sample.accent];
+
+      if (i % 2 === 1) {
+        ctx.fillStyle = '#fafafa';
+        ctx.fillRect(88, ry, W - 176, pRowH);
+      }
+
+      ctx.strokeStyle = '#d4d4d8';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(88, ry + pRowH);
+      ctx.lineTo(W - 88, ry + pRowH);
+      ctx.stroke();
+
+      // Index number
+      ctx.fillStyle = '#000000';
+      ctx.font = "700 24px 'JetBrains Mono', monospace";
+      ctx.textAlign = 'left';
+      ctx.fillText(String(i + 1).padStart(2, '0'), 100, ry + 50);
+
+      // Palette name & category/description in pure black / dark charcoal on white
+      ctx.fillStyle = '#000000';
+      ctx.font = "700 30px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(pal.name, 174, ry + 48, 920);
+
+      ctx.fillStyle = '#27272a';
+      ctx.font = "500 18px 'Plus Jakarta Sans', sans-serif";
+      ctx.fillText(`${pal.category} — ${pal.description}`, 174, ry + 82, 920);
+
+      ctx.fillStyle = '#52525b';
+      ctx.font = "600 15px 'JetBrains Mono', monospace";
+      ctx.fillText(
+        `BG ${sample.bg.toUpperCase()}  ·  TITLE ${sample.title.toUpperCase()}  ·  INK ${sample.ink.toUpperCase()}  ·  ACCENT ${sample.accent.toUpperCase()}`,
+        174,
+        ry + 114,
+        920
+      );
+
+      // 4 crisp color swatches on right side
+      const swW = 164;
+      const swH = pRowH - 42;
+      const swStartX = W - 88 - 14 - (4 * swW + 3 * 16);
+      const swY = ry + 16;
+
+      for (let c = 0; c < 4; c++) {
+        const sx = swStartX + c * (swW + 16);
+        ctx.fillStyle = colors[c];
+        ctx.fillRect(sx, swY, swW, swH);
+
+        // Crisp dark outline so light/white paper colors stand out cleanly on the white page
+        ctx.strokeStyle = '#18181b';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(sx, swY, swW, swH);
+
+        // Role caption underneath swatch in black
+        ctx.fillStyle = '#18181b';
+        ctx.font = "700 13px 'JetBrains Mono', monospace";
+        ctx.textAlign = 'center';
+        ctx.fillText(swatchRoles[c], sx + swW / 2, swY + swH + 17);
+      }
+      ctx.textAlign = 'left';
+    }
+
+    // Bottom footer rule & caption
+    ctx.strokeStyle = '#000000';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(88, 2436);
+    ctx.lineTo(W - 88, 2436);
+    ctx.stroke();
+
+    ctx.fillStyle = '#3f3f46';
+    ctx.font = "600 17px 'Plus Jakarta Sans', sans-serif";
+    ctx.textAlign = 'left';
+    ctx.fillText(`All ${COLOR_PALETTES.length} palettes included · Specify your preferred palette number (#01–#${COLOR_PALETTES.length}) or name.`, 88, 2468);
+
+    ctx.fillStyle = '#000000';
+    ctx.font = "700 17px 'JetBrains Mono', monospace";
+    ctx.textAlign = 'right';
+    ctx.fillText(shopName, W - 88, 2468);
+    ctx.textAlign = 'left';
   }
 
   return canvas;
